@@ -9,6 +9,7 @@ struct AttributsMer: ActivityAttributes {
         var reelle: Double?
         var theorique: Double?
         var pause: Bool
+        var sansBG: Bool? = nil   // aucune donnée du B&G depuis 1 min (30/11/2026)
     }
     var debut: Date
     var bateau: String

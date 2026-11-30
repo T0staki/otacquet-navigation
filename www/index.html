@@ -54,6 +54,7 @@ button{font-family:inherit;color:inherit}
 .btn:disabled{opacity:.45}
 .note{font-size:13px;color:var(--ink2);line-height:1.35}
 .warn{font-size:13px;line-height:1.35;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--accent)}
+.warn.alerte{border:2px solid #d0342c;font-size:15px}.warn.alerte b{color:#d0342c}
 .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:max(6px,env(safe-area-inset-bottom,0px))}
 .tab{height:50px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;font-weight:600;color:var(--ink2)}
 .tab[aria-current="page"]{color:var(--accent)}
@@ -289,6 +290,7 @@ body.bord #t-log,body.bord [data-act="plein"]{display:none!important}
       <p class="dbg" id="bg-dbg" style="margin:0"></p>
     </div>
     <div class="warn" id="lock-warn" hidden></div>
+    <div class="warn alerte" id="bg-alerte" role="alert" hidden></div>
     <div class="envoi" id="bord-envoi" hidden><b id="bord-envoi-t"></b><p class="note" id="bord-envoi-p">Envoie-la à Jérémie : choisis Messages, WhatsApp ou Mail dans la fenêtre qui s'ouvre.</p><button class="btn main" id="b-envoi">Envoyer les données à Jérémie</button></div>
     <div class="btns" id="ctl-idle"><button class="btn go" id="b-start">Démarrer l'enregistrement</button></div>
     <div class="btns" id="ctl-run" hidden><button class="btn" id="b-pause">Pause</button><button class="btn main" id="b-stop">Terminer</button></div>
@@ -601,6 +603,19 @@ function sampleIns(now) {
   insLast = now; const row = [now]; for (const k of INS_KEYS) row.push(v[k] != null ? Math.round(v[k] * 10) / 10 : null); ins.push(row);
 }
 function showIns() { majMesures(); }
+/* Alerte (30/11/2026) : enregistrement en cours sans aucune donnée du B&G depuis 1 min. La sortie n'aurait que la trace GPS (sortie du
+   30/11 : ni vent, ni vitesse surface, rien d'envoyé au carnet). Bandeau rouge dans Trace, et « B&G non reçu » sur l'écran verrouillé. */
+const BG_ABSENT_MS = 60000; let bgDernier = 0, runDepuis = 0;
+function bgAbsent(now) {
+  if (!NATIVE || rec.state !== 'run') return 0;
+  if (Object.keys(mesuresBord(now)).length) { bgDernier = now; return 0; }
+  const d = now - Math.max(bgDernier, runDepuis); return d >= BG_ABSENT_MS ? d : 0;
+}
+function alerteBG(now) {
+  const d = bgAbsent(now), w = $('bg-alerte'); if (!w) return;
+  w.hidden = !d; if (!d) return;
+  w.innerHTML = '<b>Aucune donnée du B&amp;G depuis ' + Math.floor(d / 60000) + ' min.</b> La sortie n’aura que la trace GPS : ni vent, ni vitesse surface. Vérifie que les instruments sont allumés et que l’iPhone est sur le Wi-Fi du Vulcan (Réglages › Wi-Fi).';
+}
 /* Suivi en direct (carnet de bord) : le départ, puis des nouvelles toutes les 30 s. Sans réseau, rien n'est perdu : le prochain envoi part dès son retour. */
 let merDernier = 0;
 function suiviMer(force, fin) {
@@ -628,7 +643,7 @@ function suiviVerrou() {
   try {
     const s = tr ? tr.stats() : null, v = mesuresBord(), reelle = v.stw != null ? v.stw : last && last.sog != null ? last.sog : null, th = vitesseTheorique(v);
     const b = window.BateauEcran && window.OT_FLOTTE && window.OT_FLOTTE.fiches.bateaux[window.BateauEcran.bateau()];
-    const o = { debut: rec.start, bateau: b ? b.nom : "O'Tacquet", milles: s ? s.distanceNM : 0, pause: rec.state !== 'run' };
+    const o = { debut: rec.start, bateau: b ? b.nom : "O'Tacquet", milles: s ? s.distanceNM : 0, pause: rec.state !== 'run', sansBG: bgAbsent(now) > 0 };
     if (reelle != null) o.reelle = reelle; if (th != null) o.theorique = th;
     Bord.activiteMaj(o).catch(e => signaler('Écran verrouillé : ' + (e.message || e)));
   } catch (e) {}
@@ -637,13 +652,13 @@ async function saveLive() { if (tr && rec.state !== 'idle') { try { await DB.liv
 async function start(resume) {
   initMap();
   if (!resume) { tr = new J.Trace(); rec = { id: Date.now(), start: Date.now(), state: 'run', bg0: bord ? [bord.n, bord.bad] : null }; gaps = []; ins = []; line && line.setLatLngs([]); }
-  setState('run'); follow = true; gpsOn(); keepAwake();
-  clearInterval(tick); tick = setInterval(() => { show(); showIns(); if (!NATIVE) sampleIns(Date.now()); suiviMer(); suiviVerrou(); }, 500);
+  setState('run'); follow = true; gpsOn(); keepAwake(); runDepuis = Date.now();
+  clearInterval(tick); tick = setInterval(() => { show(); showIns(); if (!NATIVE) sampleIns(Date.now()); alerteBG(Date.now()); suiviMer(); suiviVerrou(); }, 500);
   suiviMer(true);
   clearInterval(rec.saver); rec.saver = setInterval(saveLive, 15000);
 }
 $('b-start').onclick = () => start(false);
-$('b-pause').onclick = () => { if (rec.state === 'run') { setState('pause'); saveLive(); } else { setState('run'); keepAwake(); } suiviMer(true); };
+$('b-pause').onclick = () => { if (rec.state === 'run') { setState('pause'); saveLive(); } else { setState('run'); keepAwake(); runDepuis = Date.now(); } suiviMer(true); alerteBG(Date.now()); };
 $('b-stop').onclick = () => { setState('end'); const d = new Date(rec.start); $('i-name').value = 'Sortie du ' + d.getDate() + ' ' + MOIS[d.getMonth()]; choisirVoilure(); saveLive(); };
 // voilure la plus utilisée : deux touches facultatives à la fin de la sortie (le B&G ne la connaît pas)
 let voilure = {};
@@ -654,9 +669,9 @@ for (const [id, cle] of [['i-ris', 'ris'], ['i-genois', 'genois']]) $(id).addEve
   if (retire) delete voilure[cle]; else voilure[cle] = v;
   for (const x of $(id).children) x.setAttribute('aria-pressed', String(!retire && x === b));
 });
-$('b-cancel').onclick = () => setState('run');
+$('b-cancel').onclick = () => { setState('run'); runDepuis = Date.now(); };
 $('b-save').onclick = async () => {
-  gpsOff(); clearInterval(tick); clearInterval(rec.saver); suiviMer(true, Date.now()); if (NATIVE) Bord.activiteFin().catch(() => {});
+  gpsOff(); clearInterval(tick); clearInterval(rec.saver); suiviMer(true, Date.now()); if (NATIVE) Bord.activiteFin().catch(() => {}); $('bg-alerte').hidden = true;
   signaler('Sauvegarde de la sortie…');
   const s = tr.stats();
   const trip = { id: rec.id, name: ($('i-name').value || 'Sortie').trim(), start: s.start != null ? s.start : rec.start, end: s.end != null ? s.end : Date.now(),
@@ -792,7 +807,7 @@ $('t-bat').onclick = () => { tab('bat'); window.BateauEcran.dessiner(); };
       tr = J.Trace.fromPoints([]); tr.pts = lv.pts; rec = { id: lv.id, start: lv.start, state: 'pause' }; gaps = lv.gaps || []; ins = lv.ins || [];
       if (line) line.setLatLngs(lv.pts.map(p => [p.lat, p.lon]));
       const w = $('lock-warn'); w.hidden = false; w.textContent = 'Enregistrement interrompu retrouvé (' + fr(tr.stats().distanceNM, 2) + ' M depuis ' + hm(lv.start) + ') : reprends-le ou termine-le.';
-      setState('pause'); clearInterval(tick); tick = setInterval(() => { show(); showIns(); if (!NATIVE) sampleIns(Date.now()); suiviMer(); suiviVerrou(); }, 500); clearInterval(rec.saver); rec.saver = setInterval(saveLive, 15000); show();
+      setState('pause'); clearInterval(tick); tick = setInterval(() => { show(); showIns(); if (!NATIVE) sampleIns(Date.now()); alerteBG(Date.now()); suiviMer(); suiviVerrou(); }, 500); clearInterval(rec.saver); rec.saver = setInterval(saveLive, 15000); show();
     }
   } catch (e) {}
 })();

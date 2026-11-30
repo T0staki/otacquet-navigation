@@ -132,7 +132,7 @@ public class BordPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
     // --- Écran verrouillé pendant un enregistrement : créé au premier appel, mis à jour ensuite. Jamais la position.
     @objc func activiteMaj(_ call: CAPPluginCall) {
         guard #available(iOS 16.2, *) else { call.resolve(); return }
-        let etat = AttributsMer.ContentState(milles: call.getDouble("milles") ?? 0, reelle: call.getDouble("reelle"), theorique: call.getDouble("theorique"), pause: call.getBool("pause") ?? false)
+        let etat = AttributsMer.ContentState(milles: call.getDouble("milles") ?? 0, reelle: call.getDouble("reelle"), theorique: call.getDouble("theorique"), pause: call.getBool("pause") ?? false, sansBG: call.getBool("sansBG") ?? false)
         let contenu = ActivityContent(state: etat, staleDate: nil)
         if let a = Activity<AttributsMer>.activities.first {
             Task { await a.update(contenu); call.resolve() }

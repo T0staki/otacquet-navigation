@@ -35,7 +35,11 @@ private struct EcranVerrouille: View {
                 Image("Logo").resizable().frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 8))
                 Text(c.attributes.bateau).font(.system(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
-                Text(c.state.pause ? "En pause" : "Enregistrement").font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
+                if c.state.sansBG == true && !c.state.pause {
+                    Text("B&G non reçu").font(.system(size: 15, weight: .bold)).foregroundStyle(.red).lineLimit(1)
+                } else {
+                    Text(c.state.pause ? "En pause" : "Enregistrement").font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             HStack(alignment: .top, spacing: 12) {
                 Case(titre: "Durée", valeur: duree(c.attributes.debut))
