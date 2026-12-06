@@ -171,7 +171,7 @@
     }
     async lecture(q) { const r = await this.appel('/rest/v1/' + q); if (!r.ok) throw new Error('lecture refusée (' + r.status + ')'); return r.json(); }
     lireBateaux() { return this.lecture('bateaux?select=id,nom,modele,port,simulateur,ordre&order=ordre,cree_le'); }
-    lireSorties() { return this.lecture('sorties?select=id,bateau,nom,debut,ris,genois&order=debut.desc'); }
+    lireSorties() { return this.lecture('sorties?select=id,bateau,nom,debut,ris,genois,hors_polaire&order=debut.desc'); }
     releves(id) { return this.lecture('sorties?id=eq.' + encodeURIComponent(id) + '&select=ins_keys,ins').then(l => l[0] || null); }
     async lireProfil() { await this.jeton(); const l = await this.lecture('profils?uid=eq.' + encodeURIComponent(this.session.uid) + '&select=nom,bateau'); return l[0] || null; }
     async ecrireProfil(p) {

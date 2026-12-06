@@ -72,7 +72,7 @@
     sortiesSurimp(bs) {
       const dispo = this.o.sorties().filter(s => bs.some(b => b.id === s.bateau));
       if (this.surimp) return this.surimp.map(id => dispo.find(s => s.id === id)).filter(Boolean);
-      return bs.map(b => dispo.find(s => s.bateau === b.id)).filter(Boolean);
+      return bs.map(b => dispo.find(s => s.bateau === b.id && !s.hors_polaire)).filter(Boolean);   // hors_polaire : voilure qu'aucun modèle ne représente (spi seul…)
     }
     fenDe(l) { return l.flatMap(s => this.fen[s.id] || []); }
     polaire(bs) {
@@ -117,7 +117,7 @@
     rejeu(prets) {
       const P = root.Polaire;
       return `<section class="fb-bloc"><span class="fb-lbl">Le modèle se rapproche-t-il du réel ?</span>${prets.map(b => {
-        const so = this.o.sorties().filter(s => s.bateau === b.id), fen = this.fenDe(so), vers = P.versionsDe(b.id);
+        const so = this.o.sorties().filter(s => s.bateau === b.id && !s.hors_polaire), fen = this.fenDe(so), vers = P.versionsDe(b.id);
         if (!fen.length) return `<p class="fb-note"><b class="fb-statut">${esc(b.nom)} :</b> toutes les sorties seront rejouées sur chaque version du modèle, dès la première sortie. Version${vers.length > 1 ? 's' : ''} gardée${vers.length > 1 ? 's' : ''} : ${vers.map(v => esc(v.version)).join(', ') || 'aucune'}.</p>`;
         const pleine = this.fenDe(so.filter(s => s.ris === 0 && s.genois === 'deroule'));
         const ligne = (v, f, lib) => { const e = P.ecart(f, v), c = x => `<td>${x ? pc(x.ecart) + `<small>${fr(x.minutes, 0)} minutes</small>` : '–'}</td>`; return `<tr><td>${lib}</td>${c(e.ensemble)}${e.allures.map(a => c(a.res)).join('')}</tr>`; };
