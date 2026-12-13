@@ -15,6 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="fiche-bateau.css">
+<link rel="stylesheet" href="polaire-reelle.css">
 <style>
 /* Instrument de bord, lisible en plein soleil : fond gris d'écume, encre presque noire, un seul accent (orange de balisage). */
 :root{--bg:#EEF2F3;--card:#FFFFFF;--ink:#0D1417;--ink2:#4B575C;--line:#D3DADD;--accent:#B83A0B;--onaccent:#FFFFFF;--sea:#CFE3EA;--rec:#C8281E;
@@ -383,11 +384,16 @@ body.bord #t-log,body.bord [data-act="plein"]{display:none!important}
 
 <!-- Carnet de bord : choses à faire, vérifier, photographier pendant les sorties (carnet-ecran.js) -->
 <section class="view" id="v-bat" aria-label="Bateau">
-  <header class="top"><div><h1>Bateau</h1><span class="sub">La même fiche pour chaque bateau</span></div></header>
+  <header class="top"><div><h1>Bateau</h1><span class="sub">La même fiche pour chaque bateau</span></div><button type="button" class="pr-ouvrir" id="b-pr" hidden>Polaire réelle</button></header>
   <div class="bat-corps fb-vars" id="b-corps">
     <div class="fb-card" id="b-profil"></div>
     <div class="fb-choix" id="b-choix" role="group" aria-label="Bateaux affichés"></div>
     <div id="b-fiche"></div>
+  </div>
+  <!-- Polaire réelle : accumulée sortie après sortie, comme dans la console du Mac (polaire-reelle-ecran.js) -->
+  <div class="pr-fen" id="pr-fen" hidden role="dialog" aria-label="Polaire réelle">
+    <header class="top"><div><h1>Polaire réelle</h1><span class="sub">Accumulée sortie après sortie, à comparer au modèle</span></div><button type="button" class="btn" id="pr-fermer">Fermer</button></header>
+    <div class="pr-corps fb-vars" id="pr-corps"></div>
   </div>
 </section>
 <section class="view" id="v-car" aria-label="Carnet de bord">
@@ -480,6 +486,9 @@ body.bord #t-log,body.bord [data-act="plein"]{display:none!important}
 <script src="carnet-ecran.js"></script>
 <script src="polaire.js"></script>
 <script src="fiche-bateau.js"></script>
+<script src="moteur/polaire-reelle.js"></script>
+<script src="moteur/reperes-reels.js"></script>
+<script src="polaire-reelle-ecran.js"></script>
 <script src="bateau-ecran.js"></script>
 <script>
 'use strict';

@@ -67,6 +67,7 @@
     const h = E.html(bs); if (h !== dessine) { $('b-fiche').innerHTML = h; dessine = h; }
     $('b-corps').scrollTop = haut;
     if ($('v-bat').classList.contains('on')) E.preparer(bs);
+    if (root.PolaireReelleEcran) root.PolaireReelleEcran.dessiner();   // fenêtre « Polaire réelle » ouverte : une sortie arrivée la met à jour
   }
 
   function start(c) {
@@ -74,10 +75,13 @@
     o = c; S = c.service;
     bateaux = lu('carnet-bateaux') || secours();
     root.OT_BATEAU = (profil() || {}).bateau || root.OT_BATEAU;
+    const lus = {}, releves = id => lus[id] || (lus[id] = S.releves(id).catch(e => { delete lus[id]; throw e; }));   // relevés lus une seule fois, pour la fiche et pour la polaire réelle
+    const theme = () => root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches ? 'nuit' : 'jour';
     E = new root.FicheBateau.Ecran({
-      flotte: root.OT_FLOTTE, bateaux: () => bateaux, sorties: () => sorties, releves: id => S.releves(id), redessiner: dessiner,
-      theme: () => root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches ? 'nuit' : 'jour'
+      flotte: root.OT_FLOTTE, bateaux: () => bateaux, sorties: () => sorties, releves, redessiner: dessiner,
+      theme
     });
+    if (root.PolaireReelleEcran) root.PolaireReelleEcran.start({ bateaux: choisis, sorties: () => sorties, releves, theme });
     $('b-fiche').addEventListener('click', e => { const el = e.target.closest('[data-fb]'); if (el) E.geste(el, choisis()); });
     $('b-choix').addEventListener('click', e => {
       const el = e.target.closest('[data-bateau]'); if (!el) return;

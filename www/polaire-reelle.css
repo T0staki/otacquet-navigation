@@ -1,0 +1,22 @@
+/* Fenêtre « Polaire réelle » de l'onglet Bateau (polaire-reelle-ecran.js). Couleurs de confiance reprises de l'écran « Polaire réelle » de la console du Mac. */
+.pr-fen{position:fixed;inset:0;z-index:1100;background:var(--bg);display:flex;flex-direction:column;
+  --conf1:#f4dca8;--conf2:#a6dfd0;--conf3:#5cbf80;--confink:#0d1417}
+@media (prefers-color-scheme:dark){.pr-fen{--conf1:#6b5324;--conf2:#1c6a60;--conf3:#2f8f4e;--confink:#f2f5f6}}
+.pr-fen[hidden]{display:none}
+.pr-fen .top .btn{flex:0 0 auto;height:44px;padding:0 16px}
+.pr-corps{flex:1;min-height:0;overflow-y:auto;padding:0 max(14px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 16px) max(14px,env(safe-area-inset-left,0px))}
+.pr-ouvrir{flex:0 0 auto;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--ink);background:var(--card);font-size:15px;font-weight:600}
+/* grille couchée : angles en lignes, forces de vent en colonnes */
+.pr-grille{display:grid;grid-template-columns:52px repeat(6,minmax(0,1fr));gap:3px;font-size:13px}
+.pr-grille span{display:flex;align-items:center;justify-content:center;color:var(--ink2);min-height:34px;text-align:center;line-height:1.1}
+.pr-grille button{min-height:34px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;font:inherit;font-size:13px;font-weight:500;color:var(--confink)}
+.pr-grille button.c1{background:var(--conf1);border-color:transparent}.pr-grille button.c2{background:var(--conf2);border-color:transparent}.pr-grille button.c3{background:var(--conf3);border-color:transparent}
+.pr-grille button.on{outline:2px solid var(--ink);outline-offset:1px}
+.pr-leg{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;color:var(--ink2)}
+.pr-leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid var(--line)}
+.pr-infos{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14px;line-height:1.35}
+.pr-liste{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px}
+.pr-liste b{font-weight:600}
+.pr-liste small{display:block;font-size:13px;color:var(--ink2);line-height:1.35}
+.pr-fen .fb-cases small{font-size:12px}
+.pr-fen .fb>.fb-nom{margin-top:6px}

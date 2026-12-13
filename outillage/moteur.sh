@@ -29,6 +29,9 @@ if [ -f "$SIMU/outillage/carnet.json" ]; then echo "window.OT_CARNET=$(cat "$SIM
 else echo "window.OT_CARNET=null;" > "$NAV/www/moteur/carnet-config.js"; fi
 # écran Bateau : fiches, plans et polaires, une seule source (dépôt privé), jamais publiés
 python3 "$SIMU/outillage/flotte.py" "$NAV/www/moteur/flotte.js"
+# fenêtre « Polaire réelle » de l'onglet Bateau : le calcul et les repères du bord (dépôt privé), jamais publiés
+cp "$SIMU/outillage/polaire_reelle/coeur.js" "$NAV/www/moteur/polaire-reelle.js"
+{ printf 'window.OT_REPERES = '; cat "$SIMU/bateaux/reperes-reels.json"; printf ';\n'; } > "$NAV/www/moteur/reperes-reels.js"
 # mode de l'appli : « complet » (O'Tacquet, iPhone de Jérémie) ou « bord » (O'Tacquet Bord : Réglages sans vue 3D, Trace, envoi des données)
 echo "window.OT_MODE=\"${OT_MODE:-complet}\";" > "$NAV/www/moteur/mode.js"
 echo "Moteur copié : www/moteur/moteur.js et bateau.html ($VERSION) · mode ${OT_MODE:-complet}"
