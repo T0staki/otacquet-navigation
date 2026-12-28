@@ -1,5 +1,6 @@
 /* Traces dans O'Tacquet et Bord : l'envoi au service privé, la réception des autres téléphones, et le choix des sorties à comparer.
-   Aucune position ne part sans un « oui » donné sur ce téléphone, ni avant la validation du téléphone dans la console. Site web : rien de tout cela (pas de service). */
+   Aucune position ne part sans un « oui » donné sur ce téléphone, ni avant la validation du téléphone dans la console. Un téléphone n'efface
+   jamais rien au service : c'est l'administrateur, depuis la console (décision de Jérémie, 28/12/2026). Site web : rien de tout cela (pas de service). */
 (function (root) {
   'use strict';
   const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
@@ -7,7 +8,7 @@
   let o = null, S = null, occupe = false, encore = false, recu = 0; const refusees = new Set();
 
   const choix = () => LS.get('traces-envoi');   // « oui », « non », ou rien : pas encore demandé
-  const envoyees = () => liste('traces-envoyees'), aEffacer = () => liste('traces-a-effacer');
+  const envoyees = () => liste('traces-envoyees'), supprimees = () => liste('traces-supprimees');
   const noter = (k, l) => LS.set(k, JSON.stringify(l));
   const uid = () => S && S.session && S.session.uid;
   const verifier = r => { if (!r.ok) throw Object.assign(new Error('service (' + r.status + ')'), { code: r.status }); return r; };
@@ -22,13 +23,9 @@
       noter('traces-envoyees', envoyees().concat([t.id]));
     }
   }
-  async function effacer() {
-    if (LS.get('traces-retrait')) { verifier(await S.appel('/rest/v1/traces?appareil=eq.' + encodeURIComponent(uid()), { method: 'DELETE', headers: { Prefer: 'return=minimal' } })); LS.set('traces-retrait', null); noter('traces-a-effacer', []); noter('traces-envoyees', []); return; }
-    for (const d of aEffacer()) { verifier(await S.appel('/rest/v1/traces?appareil=eq.' + encodeURIComponent(uid()) + '&debut=eq.' + encodeURIComponent(d), { method: 'DELETE', headers: { Prefer: 'return=minimal' } })); noter('traces-a-effacer', aEffacer().filter(x => x !== d)); }
-  }
   async function recevoir() {
     const l = await S.lecture('traces?select=id,appareil,debut&order=debut.desc&limit=500&bateau=eq.' + encodeURIComponent(o.bateau()));
-    const gardees = await o.DB.distantes(), ici = new Set((await o.DB.all()).map(t => t.start)), voulues = l.filter(x => !ici.has(Date.parse(x.debut)));
+    const gardees = await o.DB.distantes(), ici = new Set((await o.DB.all()).map(t => t.start)), voulues = l.filter(x => { const d = Date.parse(x.debut); return !ici.has(d) && !(x.appareil === uid() && supprimees().includes(d)); });
     for (const g of gardees) if (!voulues.some(x => 'd:' + x.id === g.id)) await o.DB.oublier(g.id);
     for (const x of voulues) if (!gardees.some(g => g.id === 'd:' + x.id)) {
       const r = await S.lecture('traces?id=eq.' + encodeURIComponent(x.id) + '&select=id,appareil,auteur,bateau,nom,debut,fin,stats,pts'); if (r[0]) await o.DB.garderDistante(root.Traces.duService(r[0]));
@@ -37,20 +34,16 @@
   }
   async function synchro(force) {
     if (!S) return; if (occupe) { encore = encore || !!force; return; }
-    const reste = LS.get('traces-retrait') || aEffacer().length || (choix() === 'oui' && (await o.DB.all()).some(t => !envoyees().includes(t.id) && !refusees.has(t.id)));
+    const reste = choix() === 'oui' && (await o.DB.all()).some(t => !envoyees().includes(t.id) && !refusees.has(t.id));
     if (!force && !reste && Date.now() - recu < 600000) return;
     occupe = true;
-    try { await o.pret; if (!(await S.estMembre())) return; await S.jeton(); await effacer(); if (choix() === 'oui') await envoyer(); await recevoir(); if (o.change) o.change(); }
+    try { await o.pret; if (!(await S.estMembre())) return; await S.jeton(); if (choix() === 'oui') await envoyer(); await recevoir(); if (o.change) o.change(); }
     catch (e) {}   // sans réseau : rien n'est perdu, le téléphone garde tout et réessaie
     finally { occupe = false; if (encore) { encore = false; synchro(true); } }
   }
-  function choisir(v) {
-    const avant = choix(); LS.set('traces-envoi', v);
-    if (v === 'non' && avant === 'oui') LS.set('traces-retrait', '1'); else LS.set('traces-retrait', null);
-    synchro(true);
-  }
-  // sortie supprimée du téléphone : sa trace part aussi du service, même si la réponse à l'envoi s'était perdue (le service l'a, ce téléphone ne le sait pas)
-  function supprimee(t) { if (!S || (choix() !== 'oui' && !envoyees().includes(t.id))) return; noter('traces-envoyees', envoyees().filter(x => x !== t.id)); noter('traces-a-effacer', aEffacer().concat([new Date(t.start).toISOString()])); synchro(true); }
+  function choisir(v) { LS.set('traces-envoi', v); synchro(true); }
+  // sortie supprimée de ce téléphone : sa trace déjà envoyée reste au service (seul l'administrateur l'efface), mais ne revient pas ici parmi les reçues
+  function supprimee(t) { if (S) noter('traces-supprimees', supprimees().concat([t.start])); }
   // trace d'un autre téléphone : ses relevés du B&G sont dans la sortie du carnet qui commence au même instant
   async function releves(t) {
     if (!S || !t.sid || (t.ins && t.ins.length)) return false;
