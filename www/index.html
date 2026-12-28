@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="fiche-bateau.css">
 <link rel="stylesheet" href="polaire-reelle.css">
+<link rel="stylesheet" href="traces.css">
 <style>
 /* Instrument de bord, lisible en plein soleil : fond gris d'écume, encre presque noire, un seul accent (orange de balisage). */
 :root{--bg:#EEF2F3;--card:#FFFFFF;--ink:#0D1417;--ink2:#4B575C;--line:#D3DADD;--accent:#B83A0B;--onaccent:#FFFFFF;--sea:#CFE3EA;--rec:#C8281E;
@@ -191,7 +192,7 @@ a{color:var(--accent)}
 .next{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 4px;font-size:14px}
 .u{font-size:.42em;font-weight:500;letter-spacing:0}
 /* Mode « Bord » (appli O'Tacquet Bord, pour l'iPhone du père de Jérémie) : Réglages sans vue 3D, Trace, envoi des données en un geste */
-body.bord #t-log,body.bord [data-act="plein"]{display:none!important}
+body.bord [data-act="plein"]{display:none!important}
 .envoi{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1.5px solid var(--accent);background:var(--card)}
 .envoi b{font-size:16px}
 .envoi .note{margin:0}
@@ -368,7 +369,7 @@ body.bord #t-log,body.bord [data-act="plein"]{display:none!important}
 
 <!-- Journal -->
 <section class="view" id="v-log" aria-label="Journal de bord">
-  <div class="top"><div><h1>Journal de bord</h1><div class="sub">Traces gardées sur ce téléphone</div></div></div>
+  <div class="top"><div><h1>Journal de bord</h1><div class="sub" id="log-sub">Traces gardées sur ce téléphone</div></div></div>
   <div class="scroll" id="log"></div>
 </section>
 
@@ -379,7 +380,7 @@ body.bord #t-log,body.bord [data-act="plein"]{display:none!important}
     <span class="sub" id="trip-date"></span>
   </div>
   <div class="map" style="flex:0 0 42%"><div id="map2" style="position:absolute;inset:0"></div></div>
-  <div class="scroll" id="trip"></div>
+  <div class="scroll"><div id="trip-vue"></div><div id="trip" style="display:flex;flex-direction:column;gap:10px"></div></div>
 </section>
 
 <!-- Carnet de bord : choses à faire, vérifier, photographier pendant les sorties (carnet-ecran.js) -->
@@ -457,6 +458,10 @@ body.bord #t-log,body.bord [data-act="plein"]{display:none!important}
   <div id="mes-addlist"></div>
   <button class="btn" id="mes-defaut" style="margin-top:10px">Revenir aux mesures de départ</button>
 </div></div>
+<div class="sheet" id="cmp" hidden role="dialog" aria-label="Choisir une sortie à comparer"><div class="sheet-box">
+  <div class="sheet-top"><b>Comparer avec</b><button class="btn" id="cmp-fermer">Fermer</button></div>
+  <div id="cmp-liste"></div>
+</div></div>
 <div class="legend" id="legend" role="tooltip" hidden><b id="leg-t"></b><span id="leg-p"></span></div>
 <nav class="tabs" aria-label="Modes">
   <button class="tab" id="t-set" hidden>
@@ -475,6 +480,8 @@ body.bord #t-log,body.bord [data-act="plein"]{display:none!important}
 <script src="vendor/capacitor/capacitor.js"></script>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="trace.js"></script>
+<script src="traces.js"></script>
+<script src="traces-vue.js"></script>
 <script src="nmea.js"></script>
 <script src="gofree.js"></script>
 <script src="mesures.js"></script>
@@ -490,6 +497,7 @@ body.bord #t-log,body.bord [data-act="plein"]{display:none!important}
 <script src="moteur/reperes-reels.js"></script>
 <script src="polaire-reelle-ecran.js"></script>
 <script src="bateau-ecran.js"></script>
+<script src="traces-ecran.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -504,20 +512,25 @@ const durLong = s => { const mm = Math.round(Math.max(0, s) / 60), h = Math.floo
 
 /* ---------- Stockage : IndexedDB, sur ce téléphone ---------- */
 const DB = (() => {
-  let p = null;
-  const open = () => p || (p = new Promise((res, rej) => {
-    const r = indexedDB.open('otacquet-journal', 1);
-    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('trips', { keyPath: 'id' }); d.createObjectStore('live'); };
+  // deux bases : les sorties de ce téléphone, jamais migrées, et (28/12/2026) les traces reçues des autres téléphones, à part pour ne rien risquer sur les premières
+  const base = (nom, creer) => { let p = null; return () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open(nom, 1);
+    r.onupgradeneeded = () => creer(r.result);
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-  }));
-  const tx = async (store, mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
+  })); };
+  const ici = base('otacquet-journal', d => { d.createObjectStore('trips', { keyPath: 'id' }); d.createObjectStore('live'); }), autres = base('otacquet-traces-recues', d => d.createObjectStore('distantes', { keyPath: 'id' }));
+  const tx = async (store, mode, fn) => { const d = await (store === 'distantes' ? autres : ici)(); return new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
   return {
     put: trip => tx('trips', 'readwrite', s => s.put(trip)),
     del: id => tx('trips', 'readwrite', s => s.delete(id)),
     all: () => tx('trips', 'readonly', s => s.getAll()),
     get: id => tx('trips', 'readonly', s => s.get(id)),
     live: v => tx('live', 'readwrite', s => v === null ? s.delete('current') : s.put(v, 'current')),
-    getLive: () => tx('live', 'readonly', s => s.get('current'))
+    getLive: () => tx('live', 'readonly', s => s.get('current')),
+    distantes: () => tx('distantes', 'readonly', s => s.getAll()),
+    distante: id => tx('distantes', 'readonly', s => s.get(id)),
+    garderDistante: t => tx('distantes', 'readwrite', s => s.put(t)),
+    oublier: id => tx('distantes', 'readwrite', s => s.delete(id))
   };
 })();
 
@@ -683,12 +696,13 @@ $('b-save').onclick = async () => {
   gpsOff(); clearInterval(tick); clearInterval(rec.saver); suiviMer(true, Date.now()); if (NATIVE) Bord.activiteFin().catch(() => {}); $('bg-alerte').hidden = true;
   signaler('Sauvegarde de la sortie…');
   const s = tr.stats();
-  const trip = { id: rec.id, name: ($('i-name').value || 'Sortie').trim(), start: s.start != null ? s.start : rec.start, end: s.end != null ? s.end : Date.now(),
+  const trip = { id: rec.id, bateau: window.BateauEcran && window.CarnetEcran.service() ? window.BateauEcran.bateau() : undefined, name: ($('i-name').value || 'Sortie').trim(), start: s.start != null ? s.start : rec.start, end: s.end != null ? s.end : Date.now(),
     stats: { distanceNM: s.distanceNM, durationS: s.durationS, movingS: s.movingS, avgKn: s.avgKn, peakKn: s.peakKn, points: s.points, rejected: s.rejected, raw }, gaps,
     pts: tr.pts.map(p => [p.t, +p.lat.toFixed(6), +p.lon.toFixed(6), p.acc != null ? Math.round(p.acc) : null]),
     insKeys: INS_KEYS, ins, voilure: Object.assign({}, voilure), bg: bord ? { lues: rec.bg0 ? bord.n - rec.bg0[0] : -1, rejetees: rec.bg0 ? bord.bad - rec.bg0[1] : -1, types: Object.assign({}, bord.types) } : null };   // phrases du B&G pendant la sortie
   await DB.put(trip); signaler('Sortie gardée sur le téléphone.'); await DB.live(null);
   if (window.CarnetEcran) window.CarnetEcran.ajouterSortie(trip);   // relevés du B&G vers le carnet de bord (sans position)
+  window.TracesEcran.synchro();   // la trace, seulement si ce téléphone a dit oui
   tr = null; rec = { state: 'idle' }; setState('idle'); line && line.setLatLngs([]); gpsOn(); show();
   if (BORD) bordEnvoi(); else openLog();
 };
@@ -751,15 +765,43 @@ async function openLog() {
   h += `<div class="label" style="padding:4px 2px 0">Sorties</div>`;
   if (!trips.length) h += `<div class="card empty">Aucune sortie enregistrée. Lance l'enregistrement depuis l'onglet « En mer » : la trace, les milles et les vitesses apparaîtront ici.</div>`;
   for (const t of trips) h += `<button class="trip" data-id="${t.id}">${thumb(t.pts, 56, 56)}<div style="min-width:0"><div class="t1">${dateTxt(t.start)} · ${hm(t.start)}</div><div class="t2">${esc(t.name)}</div><div class="t3">${fr(t.stats.distanceNM, 1)} M · ${durLong(t.stats.durationS)} · moy. ${fr(t.stats.avgKn || 0, 1)} nds</div></div></button>`;
+  // traces reçues des autres téléphones, puis le choix d'envoyer les siennes (appli seulement)
+  const TE = window.TracesEcran, dist = (await DB.distantes()).sort((x, y) => y.start - x.start);
+  if (dist.length) h += `<div class="label" style="padding:4px 2px 0">Reçues des autres téléphones</div>` + dist.map(t => `<button class="trip" data-id="${esc(t.id)}">${thumb(t.pts, 56, 56)}<div style="min-width:0"><div class="t1">${dateTxt(t.start)} · ${hm(t.start)}</div><div class="t2">${esc(t.name)}</div><div class="t3">${fr(t.stats.distanceNM, 1)} M · ${durLong(t.stats.durationS)} · ${esc(t.auteur)}</div></div></button>`).join('');
+  if (TE.service()) {
+    const c = TE.choix(), nb = trips.filter(t => TE.envoyee(t.id)).length;
+    $('log-sub').textContent = c === 'oui' ? 'Traces gardées ici et dans le service privé' : 'Traces gardées sur ce téléphone';
+    const carte = c === 'oui' ? `<div class="card" id="tr-choix"><b>Tes traces sont envoyées au service privé</b><p class="note" style="margin:4px 0 10px">${nb} sur ${trips.length} envoyée${nb > 1 ? 's' : ''}. Seuls les téléphones validés et la console de Jérémie les lisent.</p><button class="lien" data-tr="arret" style="font-size:14px">Ne plus les envoyer</button><div id="tr-conf" hidden><p class="note" style="margin:8px 0">Tes traces seront retirées du service. Celles de ce téléphone restent ici ; une trace qui n’y est plus serait perdue.</p><div class="btns"><button class="btn" data-tr="garder">Continuer l’envoi</button><button class="btn main" data-tr="non">Retirer</button></div></div></div>`
+      : `<div class="card" id="tr-choix"><b>${c ? 'Tes traces restent sur ce téléphone' : 'Garder une copie de tes traces ?'}</b><p class="note" style="margin:4px 0 10px">Si tu les envoies, tes traces, positions comprises, sont gardées dans le service privé du bateau. Seuls les téléphones validés et la console de Jérémie les lisent. Tu peux les retirer à tout moment.</p><div class="btns">${c ? '' : '<button class="btn" data-tr="non">Garder ici</button>'}<button class="btn main" data-tr="oui"${c ? ' style="grid-column:1/-1"' : ''}>Envoyer mes traces</button></div></div>`;
+    h = c ? h + carte : carte + h;   // pas encore répondu : en tête ; ensuite, en bas
+  } else $('log-sub').textContent = 'Traces gardées sur ce téléphone';
   el.innerHTML = h;
-  el.querySelectorAll('.trip').forEach(b => b.onclick = () => openTrip(+b.dataset.id));
+  el.querySelectorAll('.trip').forEach(b => b.onclick = () => openTrip(/^d:/.test(b.dataset.id) ? b.dataset.id : +b.dataset.id));
+  el.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { const v = b.dataset.tr; if (v === 'arret' || v === 'garder') { $('tr-conf').hidden = v === 'garder'; return; } TE.choisir(v); openLog(); });
 }
-let map2 = null, line2 = null;
+let map2 = null, vue = null, affichees = [];   // affichees : la sortie ouverte, puis celles qu'on lui compare
+const sortieDe = id => /^d:/.test(id) ? DB.distante(id) : DB.get(id);
+// relevés du B&G d'une trace reçue : lus au premier affichage, puis gardés
+async function completer(t) { if (await window.TracesEcran.releves(t) && affichees.includes(t)) { vue && vue.montrer(affichees, true); if (affichees[0] === t && $('b-csv')) $('b-csv').disabled = false; } }
+function montrerTraces(garder) { if (vue) vue.montrer(affichees, garder); $('trip').hidden = affichees.length > 1; }
+async function choisirComparee() {
+  const l = (await DB.all()).concat(await DB.distantes()).filter(t => t.pts && t.pts.length > 1 && !affichees.some(a => a.id === t.id)).sort((x, y) => y.start - x.start);
+  $('cmp-liste').innerHTML = l.length ? l.map(t => `<button class="ajout" data-id="${esc(t.id)}"><b>${esc(t.name)}</b><span>${dateTxt(t.start)} · ${hm(t.start)} · ${fr(t.stats.distanceNM, 1)} M${t.auteur ? ' · ' + esc(t.auteur) : ''}</span></button>`).join('') : '<p class="note">Aucune autre sortie à comparer.</p>';
+  $('cmp').hidden = false;
+}
+$('cmp-fermer').onclick = () => { $('cmp').hidden = true; };
+$('cmp').addEventListener('click', async e => {
+  if (e.target === $('cmp')) { $('cmp').hidden = true; return; }
+  const b = e.target.closest('[data-id]'); if (!b) return; $('cmp').hidden = true;
+  const t = await sortieDe(/^d:/.test(b.dataset.id) ? b.dataset.id : +b.dataset.id); if (!t) return;
+  affichees.push(t); montrerTraces(true); completer(t);
+});
 async function openTrip(id) {
-  const t = await DB.get(id); if (!t) return;
+  const t = await sortieDe(id); if (!t) return;
   tab('trip');
-  if (!map2 && window.L) { map2 = makeMap('map2'); line2 = L.polyline([], { color: accent(), weight: 4 }).addTo(map2); }
-  if (map2) { map2.invalidateSize(); const ll = t.pts.map(p => [p[1], p[2]]); line2.setLatLngs(ll); if (ll.length > 1) map2.fitBounds(line2.getBounds(), { padding: [20, 20] }); }
+  if (!map2 && window.L) { map2 = makeMap('map2'); vue = new TracesVue.Vue({ carte: map2, panneau: $('trip-vue'), ajouter: choisirComparee, retirer: x => { affichees = affichees.filter(a => a !== x); if (affichees.length === 1) openTrip(affichees[0].id); else montrerTraces(true); } }); }
+  if (map2) map2.invalidateSize();
+  affichees = [t]; montrerTraces(false); $('v-trip').querySelector('.scroll').scrollTop = 0; completer(t);
   $('trip-date').textContent = dateTxt(t.start);
   const s = t.stats;
   $('trip').innerHTML = `<div style="font-size:20px;font-weight:600">${esc(t.name)}</div>
@@ -773,9 +815,9 @@ async function openTrip(id) {
    </div>
    ${t.gaps && t.gaps.length ? `<p class="warn">${t.gaps.length} interruption(s) de la trace, écran verrouillé.</p>` : ''}
    <div class="btns"><button class="btn" id="b-gpx">Exporter en GPX</button><button class="btn" id="b-csv" ${t.ins && t.ins.length ? '' : 'disabled'}>Instruments (CSV)</button></div>
-   <div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>
-   <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone ?</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
-   <p class="dbg">${s.points} points gardés sur ${s.raw || '?'} reçus du GPS · ${s.rejected} écartés (imprécis ou sauts)</p>`;
+   ${t.sid ? `<p class="note">Enregistrée par ${esc(t.auteur)}. Elle se supprime depuis son téléphone, ou depuis la console.</p>` : '<div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>'}
+   <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone${window.TracesEcran.envoyee(t.id) ? ', et sa trace du service privé' : ''} ?</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
+   ${t.sid ? '' : `<p class="dbg">${s.points} points gardés sur ${s.raw || '?'} reçus du GPS · ${s.rejected} écartés (imprécis ou sauts)</p>`}`;
   const base = nomFichier(t.name);
   const save = (nom, contenu, type) => {
     if (NATIVE) return Bord.share({ nom, contenu }).catch(() => {});
@@ -785,9 +827,10 @@ async function openTrip(id) {
   };
   $('b-gpx').onclick = () => save(base + '.gpx', gpxSortie(t), 'application/gpx+xml');
   $('b-csv').onclick = () => save(base + '-instruments.csv', csvSortie(t), 'text/csv');
+  if (t.sid) return;
   $('b-del').onclick = () => { $('del-confirm').hidden = false; };
   $('b-del-no').onclick = () => { $('del-confirm').hidden = true; };
-  $('b-del-yes').onclick = async () => { await DB.del(t.id); openLog(); };
+  $('b-del-yes').onclick = async () => { await DB.del(t.id); window.TracesEcran.supprimee(t); openLog(); };
 }
 $('b-back').onclick = () => openLog();
 
@@ -960,7 +1003,8 @@ bordEnvoi();
 /* ---------- Carnet de bord : seulement dans l'appli (adresse du service écrite à la compilation, jamais sur le site public) ---------- */
 if (window.CarnetEcran && window.CarnetEcran.start({ config: window.OT_CARNET, secret: NATIVE ? { lire: () => Bord.secretLire({ cle: 'carnet-session' }).then(r => r.valeur), ecrire: valeur => Bord.secretEcrire({ cle: 'carnet-session', valeur }) } : null, bord: BORD, natif: NATIVE && !BORD ? Bord : null, dictee: NATIVE ? Bord : null, surEnvoi: () => bordEnvoi(), bg: () => mesuresBord(), tab, visible: () => $('v-car').classList.contains('on') })) { $('t-car').hidden = false; bordEnvoi();
   $('rec-notebtn').hidden = false; $('rec-notebtn').onclick = () => window.CarnetEcran.ouvrirNote();
-  if (window.BateauEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), config: window.OT_CARNET, bord: BORD, tab })) $('t-bat').hidden = false; }
+  if (window.BateauEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), config: window.OT_CARNET, bord: BORD, tab })) $('t-bat').hidden = false;
+  window.TracesEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), DB, bord: BORD, bateau: () => window.BateauEcran.bateau() || 'b31', change: () => { if ($('v-log').classList.contains('on')) openLog(); } }); }
 window.__app = { DB, onPos: p => onPos(p), state: () => rec.state, stats: () => tr && tr.stats() };
 </script>
 </body>

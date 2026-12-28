@@ -1,0 +1,37 @@
+/* Revoir et comparer les traces, partagé par O'Tacquet, Bord et la console. Couleurs reprises de l'hôte : --bg, --card, --ink, --ink2, --line, --accent. */
+.tv{display:flex;flex-direction:column;gap:10px;min-width:0}
+.tv-puces{display:flex;flex-wrap:wrap;gap:6px}
+.tv-puce{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:600}
+.tv-puce button{border:0;background:none;color:var(--ink2);font-size:20px;line-height:1;width:32px;height:34px;margin-right:-12px;padding:0;cursor:pointer}
+.tv-plus{color:var(--accent);cursor:pointer}
+.tv-pt{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none;border:1.5px solid #fff;box-sizing:content-box;vertical-align:-2px}
+.tv-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.tv-seg button{height:36px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.tv-seg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.tv-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--ink2)}
+.tv-leg i{display:inline-block;width:16px;height:5px;border-radius:2px;margin-right:5px;vertical-align:2px;box-shadow:0 0 0 1px #fff}
+.tv-temps{display:flex;align-items:center;gap:12px}
+.tv-temps input{flex:1;min-width:0;height:32px;margin:0;accent-color:var(--accent)}
+.tv-temps b{font-weight:600;white-space:nowrap;min-width:6.5em;text-align:right}
+.tv-note{margin:0;font-size:13px;line-height:1.35;color:var(--ink2)}
+.tv-cases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tv-case{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:5px 9px;display:flex;flex-direction:column;min-width:0}
+.tv-case span{font-size:12px;color:var(--ink2)}
+.tv-case b{font-family:'Barlow Condensed',Barlow,system-ui,sans-serif;font-weight:600;font-size:22px;line-height:1.1;white-space:nowrap}
+.tv-case small{font-size:13px;font-weight:500}
+.tv-tab{width:100%;border-collapse:collapse;font-size:14px}
+.tv-tab th,.tv-tab td{padding:7px 4px;text-align:right;font-weight:500;white-space:nowrap}
+.tv-tab thead th{font-size:12px;color:var(--ink2)}
+.tv-tab tbody th{font-size:14px;color:var(--ink);text-transform:none;letter-spacing:0}
+.tv-tab tbody tr{border-top:1px solid var(--line)}
+.tv-tab th:first-child{text-align:left}.tv-tab th .tv-pt{margin-right:6px}
+.tv-tab .tv-fini{color:var(--ink2);font-weight:400}
+.tv-titre{margin:6px 0 -4px;font-size:15px;font-weight:600}
+.tv-cond{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.tv-cond>b{font-weight:600}
+.tv-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+.tv-l .tv-pt{margin-right:6px}
+.tv-l b{font-weight:600}
+.tv-l em{grid-column:1/-1;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.tv-l em i{display:block;height:100%}
+.tv-l small{grid-column:1/-1;font-size:12px;color:var(--ink2)}
