@@ -1,5 +1,5 @@
 /* Carte d'ensemble des sorties (demande de Jérémie, 28/12/2026) : toutes les traces en tirets gris discrets sur la carte marine, celles qu'on choisit en bleu.
-   Partagée par le Journal d'O'Tacquet et l'écran Sorties de la console (copiée par son construire.sh). Lecture seulement : rien ne part, rien n'est écrit au service.
+   Partagée par le Journal d'O'Tacquet, celui de Bord et l'écran Sorties de la console (copiée par son construire.sh). Lecture seulement : rien ne part, rien n'est écrit au service.
    En haut, le calcul (période, sélection, tracé allégé, cadrage), testé sous node ; en bas, l'affichage (Leaflet fourni par l'hôte).
    Une sortie : { id, start (ms), name, auteur, distanceNM, pts: [[t, lat, lon, …]] ou null (pas de trace), attendue: true (trace pas encore lue) }. */
 (function (root) {

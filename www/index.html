@@ -783,7 +783,7 @@ async function bordEnvoi() {
     : e === 'accord' ? 'Relevés du B&G gardés sur l’iPhone : ils attendent ta réponse à la question du Journal.'
     : e === 'refus' ? 'Sortie gardée sur l’iPhone : tu as choisi de ne rien envoyer. Pour changer d’avis, ouvre le Journal.'
     : 'Envoie-la à Jérémie : choisis Messages, WhatsApp ou Mail dans la fenêtre qui s’ouvre.';
-  $('bord-journal').hidden = !sansReponse; $('bord-journal').onclick = () => openLog();
+  $('bord-journal').hidden = !sansReponse; $('bord-journal').onclick = () => $('t-log').onclick();
   $('b-envoi').textContent = e ? 'En secours : envoyer par message' : 'Envoyer les données à Jérémie';
   $('b-envoi').className = e || sansReponse ? 'btn' : 'btn main';
   $('b-envoi').onclick = () => { if (NATIVE) Bord.share({ fichiers: fichiersSortie(t) }).catch(() => {}); };
@@ -806,44 +806,58 @@ async function openLog() {
     ${S.trips ? `<p class="note" style="margin:8px 0 0">Plus longue sortie ${J.milles(S.longestNM, 1)} M</p>` : ''}${S.enDuree ? `<p class="note" style="margin:4px 0 0">Temps en mouvement : dont ${S.enDuree} ${S.enDuree > 1 ? 'sorties' : 'sortie'} en durée totale, faute de trace.</p>` : ''}${manque ? `<p class="note" style="margin:4px 0 0">Sans ${manque} ${manque > 1 ? 'sorties supprimées' : 'sortie supprimée'} de ce téléphone.</p>` : ''}</div>`;
   const titre = t => `<div class="label" style="padding:4px 2px 0">${t}</div>`, equipier = t => esc(t.sid ? t.auteur : window.BateauEcran.nom() || 'Ce téléphone');
   const corps = (t, fin) => `<div style="min-width:0"><div class="t1">${dateTxt(t.start)} · ${hm(t.start)}</div><div class="t2">${esc(t.name)}</div><div class="t3">${J.milles(t.stats.distanceNM, 1)} M · ${durLong(t.stats.durationS)} · ${fin}</div></div>`;
-  // toucher la ligne ouvre la sortie (Jérémie, 28/12/2026) ; avec la carte d'ensemble, la vignette d'une sortie qui a une trace la choisit. Bord garde sa ligne d'avant
+  // toucher la ligne ouvre la sortie (Jérémie, 28/12/2026) ; avec la carte d'ensemble, la vignette d'une sortie qui a une trace la choisit
   const ligne = (t, fin, surCarte) => surCarte && aTrace(t) ? `<div class="trip" data-ligne="${esc(t.id)}"><button class="trip-choix" data-choisir="${esc(t.id)}" aria-pressed="false" aria-label="Choisir sur la carte : ${esc(t.name)}">${thumb(t.pts, 56, 56)}<i><svg viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5l2.5 2.5 4.5-5.5"/></svg></i></button><button class="trip-ouvrir" data-id="${esc(t.id)}">${corps(t, fin)}</button></div>`
     : `<button class="trip" data-id="${esc(t.id)}">${thumb(t.pts, 56, 56)}${corps(t, fin)}</button>`;
   const moyenne = t => `moy. ${fr(t.stats.avgKn || 0, 1)} nds`, une = BORD || !TE.service();   // sur le site et dans Bord, la liste ne tient que les sorties de ce téléphone : la moyenne, comme avant
   // la période choisie sur la carte filtre la liste, jamais le bilan de saison
-  const toutes = une ? trips : V.bateau.map(x => x.t), CS = BORD ? null : window.CarteSorties, vues = l => CS ? CS.filtrer(l, CS.periode(), Date.now()) : l;
+  const toutes = une ? trips : V.bateau.map(x => x.t), CS = window.CarteSorties, vues = l => CS ? CS.filtrer(l, CS.periode(), Date.now()) : l;
+  // Bord : la liste et le bilan restent les siens, mais la carte réunit ses traces et celles reçues des autres téléphones du bateau (Jérémie, 28/12/2026)
+  const tracees = BORD ? TE.duBateau(trips, distantes, bat).bateau.map(x => x.t) : toutes, dessus = t => !!CS && tracees.includes(t);
   h += titre('Sorties');
-  if (toutes.length && !vues(toutes).length) h += '<div class="card empty">Aucune sortie sur cette période.</div>';
+  if (toutes.length && !vues(toutes).length) h += `<div class="card empty">Aucune sortie ${BORD ? 'de ce téléphone ' : ''}sur cette période.</div>`;
   if (!toutes.length) h += `<div class="card empty">Aucune sortie enregistrée. Lance l'enregistrement depuis l'onglet « En mer » : la trace, les milles et les vitesses apparaîtront ici.</div>`;
-  if (une) h += vues(trips).map(t => ligne(t, moyenne(t), !BORD)).join('');
+  if (une) h += vues(trips).map(t => ligne(t, moyenne(t), dessus(t))).join('');
   else {
     h += vues(toutes).map(t => ligne(t, equipier(t), true)).join('');
     // ses propres sorties sur un autre bateau restent visibles, hors du bilan (28/12/2026)
     const autres = vues(V.autres); for (const id of new Set(autres.map(x => x.bateau))) h += titre('Tes sorties sur ' + esc(window.BateauEcran.nomBateau(id))) + autres.filter(x => x.bateau === id).map(x => ligne(x.t, equipier(x.t))).join('');
   }
-  if (BORD && distantes.length) h += titre('Reçues des autres téléphones') + distantes.map(t => ligne(t, equipier(t))).join('');
+  if (BORD && vues(distantes).length) h += titre('Reçues des autres téléphones') + vues(distantes).map(t => ligne(t, equipier(t), dessus(t))).join('');
+  let question = '';
   if (TE.service()) {
     const c = window.Accord.choix(), CE = window.CarnetEcran, attente = new Set(trips.filter(TE.aEnvoyer).map(t => t.id).concat(CE.sortiesEnFile()));
     $('log-sub').textContent = c === 'oui' ? 'Traces gardées ici et dans le service privé' : 'Traces gardées sur ce téléphone';
-    const carte = window.Accord.carte({ attente: attente.size, envoyees: trips.filter(t => TE.envoyee(t.id)).length, total: trips.length, valide: CE.service().membre });
-    h = c ? h + carte : carte + h;   // pas encore répondu : en tête, juste sous la carte des traces ; ensuite, en bas
+    const accord = window.Accord.carte({ attente: attente.size, envoyees: trips.filter(t => TE.envoyee(t.id)).length, total: trips.length, valide: CE.service().membre });
+    if (c) h += accord; else question = accord;   // pas encore répondu : en tête ; ensuite, en bas
   } else $('log-sub').textContent = 'Traces gardées sur ce téléphone';
-  if (CS && toutes.length) h = '<div class="card carte-log" id="log-carte"></div>' + h;   // toujours tout en haut (Jérémie, 28/12/2026)
+  // la carte, toujours tout en haut (Jérémie, 28/12/2026) ; dans Bord, la question de l'envoi passe avant elle tant qu'elle n'a pas de réponse
+  const place = CS && tracees.length ? '<div class="card carte-log" id="log-carte"></div>' : '';
+  h = (BORD ? question + place : place + question) + h;
   el.innerHTML = h;
   el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => openTrip(cleSortie(b.dataset.id)));
-  el.querySelectorAll('[data-choisir]').forEach(b => b.onclick = () => ensemble.basculer(b.dataset.choisir));
-  placerEnsemble(CS && toutes.length ? toutes : null);
+  el.querySelectorAll('[data-choisir]').forEach(b => b.onclick = () => ensemble ? ensemble.basculer(b.dataset.choisir) : openTrip(cleSortie(b.dataset.choisir)));
   el.querySelectorAll('[data-accord]').forEach(b => b.onclick = () => repondre(b.dataset.accord));
   el.querySelectorAll('[data-donnees]').forEach(b => b.onclick = () => ouvrirDonnees('log'));
+  // en dernier, et à part : une carte en panne ne prive ni de la liste, ni de la question, ni de l'enregistrement
+  try { placerEnsemble(place ? tracees : null, BORD ? noteCarte(tracees) : ''); }
+  catch (e) { oublierCarte(); if ($('log-carte')) $('log-carte').innerHTML = '<p class="note" style="margin:0">La carte n’a pas pu s’afficher. Tes sorties sont dans la liste.</p>'; }
 }
 /* Carte d'ensemble en haut du Journal (carte-sorties.js) : gardée d'un dessin du Journal à l'autre, avec son cadrage et sa sélection */
 let ensemble = null;
-function placerEnsemble(sorties) {
-  if (!sorties || !window.L) { if (ensemble) { ensemble.barre.hidden = true; } return; }
+function oublierCarte() { if (ensemble) ensemble.barre.remove(); ensemble = null; }   // plus rien à montrer, ou carte en panne : la suivante repart de l'état de départ
+// Bord : ce qui peut manquer sur la carte, dit en une phrase
+function noteCarte(sorties) {
+  if (window.TracesEcran.service() && window.CarnetEcran.service().membre === false) return 'Ce téléphone n’est pas validé par Jérémie : seules ses propres traces sont là.';
+  return navigator.onLine === false && window.CarteSorties.filtrer(sorties, window.CarteSorties.periode(), Date.now()).some(aTrace) ? 'Sans réseau, le fond de carte peut manquer.' : '';
+}
+function placerEnsemble(sorties, note) {
+  if (!sorties) return oublierCarte();
+  if (!window.L) throw new Error('carte absente');
   if (!ensemble) ensemble = new CarteSorties.Carte({ carte: makeMap, agrandir: true, barre: () => $('v-log'), periode: openLog, selection: marquerChoisies, ouvrir: id => openTrip(cleSortie(id)), comparer: comparerSorties, geste: 'sa vignette plus bas',
     date: s => dateTxt(s.start) + ' · ' + J.milles(s.distanceNM, 1) + ' M' + (s.auteur ? ' · ' + s.auteur : '') });
   $('log-carte').appendChild(ensemble.el);
-  ensemble.montrer(sorties.map(t => ({ id: String(t.id), start: t.start, name: t.name, auteur: t.auteur, distanceNM: t.stats.distanceNM, pts: t.pts })));
+  ensemble.montrer(sorties.map(t => ({ id: String(t.id), start: t.start, name: t.name, auteur: t.auteur, distanceNM: t.stats.distanceNM, pts: t.pts })), note);
   marquerChoisies(ensemble.sel);
 }
 function marquerChoisies(ids) {

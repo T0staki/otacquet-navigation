@@ -57,4 +57,5 @@
 .cs.plein .cs-periode{order:0;padding:8px max(14px,env(safe-area-inset-right,0px)) 8px max(14px,env(safe-area-inset-left,0px))}
 .cs.plein .cs-carte{order:1;flex:1;height:auto;border:0;border-radius:0}
 .cs.plein .cs-note{display:none}
+.cs.plein .cs-btns{right:max(10px,env(safe-area-inset-right,0px))}   /* le bouton « fermer » reste hors de la caméra : iPhone couché, iPhone Duo */
 .cs.plein .cs-barre{order:3;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}

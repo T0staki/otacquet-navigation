@@ -2,13 +2,13 @@
 const fs = require('fs'), vm = require('vm'), path = require('path'), www = path.join(__dirname, '../www'), lireF = f => fs.readFileSync(path.join(www, f), 'utf8'), page = lireF('index.html');
 const prendre = (re, n) => { const m = re.exec(page); if (!m) { console.log('FAUX  introuvable dans index.html : ' + n); process.exit(1); } return m[0]; };
 const CODE = [prendre(/^const fr = .*$/m, 'fr'), prendre(/^const JOURS = .*$/m, 'JOURS'), prendre(/^const MOIS = .*$/m, 'MOIS'), prendre(/^const dateTxt = .*$/m, 'dateTxt'), prendre(/^const hm = .*$/m, 'hm'), prendre(/^const durLong = .*$/m, 'durLong'), prendre(/^const esc = .*$/m, 'esc'), prendre(/^const aTrace = .*$/m, 'aTrace'),
-  prendre(/^function thumb\([^]*?\n}\n/m, 'thumb'), prendre(/^async function openLog\([^]*?\n}\n/m, 'openLog')].join('\n');
+  prendre(/^function thumb\([^]*?\n}\n/m, 'thumb'), prendre(/^async function openLog\([^]*?\n}\n/m, 'openLog'), prendre(/^function noteCarte\([^]*?\n}\n/m, 'noteCarte')].join('\n');
 async function journal(maintenant, trips, distantes, supprimees, code, o) {
   o = o || {};
-  const el = { innerHTML: '', textContent: '', querySelectorAll: () => [] }, ls = { 'traces-supprimees-service': JSON.stringify(supprimees) };
-  const c = { console, setInterval() {}, addEventListener() {}, document: { addEventListener() {} }, localStorage: { getItem: k => ls[k] || null, setItem() {} }, $: () => el, tab() {}, accent: () => '#fff', BORD: !!o.bord, placerEnsemble: l => { if (o.surCarte) o.surCarte(l); },
+  const el = { innerHTML: '', textContent: '', querySelectorAll: () => [] }, ls = { 'traces-supprimees-service': JSON.stringify(supprimees) }, place = o.place || {};
+  const c = { console, setInterval() {}, addEventListener() {}, document: { addEventListener() {} }, localStorage: { getItem: k => ls[k] || null, setItem() {} }, $: i => o.panne && i === 'log-carte' ? place : el, tab() {}, accent: () => '#fff', BORD: !!o.bord, placerEnsemble: (l, note) => { if (o.panne) throw new Error('carte en panne'); if (o.surCarte) o.surCarte(l, note); }, navigator: { onLine: !o.horsReseau }, oublierCarte() {}, ensemble: null,
     DB: { all: async () => trips.slice(), distantes: async () => distantes.slice() }, BateauEcran: { bateau: () => 'b31', nom: () => 'Essai', nomBateau: x => x },
-    CarnetEcran: { service: () => ({ membre: true }), sortiesEnFile: () => [] }, Accord: { choix: () => o.sansReponse ? null : 'oui', carte: () => '<QUESTION>', donne: () => true } };
+    CarnetEcran: { service: () => ({ membre: !o.retire }), sortiesEnFile: () => [] }, Accord: { choix: () => o.sansReponse ? null : 'oui', carte: () => '<QUESTION>', donne: () => true } };
   c.self = c.window = c; vm.createContext(c);
   vm.runInContext(`{ const D = Date; Date = class extends D { constructor(...a) { a.length ? super(...a) : super(${maintenant}); } static now() { return ${maintenant}; } }; }`, c);
   for (const f of ['trace.js', 'traces.js', 'traces-ecran.js', 'carte-sorties.js']) vm.runInContext(lireF(f), c);
@@ -40,8 +40,38 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
   h = await journal(DEC, quatre, [], [], null, {});
   ok(h.startsWith('<div class="card carte-log" id="log-carte">') && !/class="trip sel"|aria-pressed="true"/.test(h), 'à l’ouverture : la carte tout en haut, rien de choisi');
   const q = await journal(DEC, quatre, [], [], null, { sansReponse: true }); ok(q.startsWith('<div class="card carte-log" id="log-carte"></div><QUESTION>') && h.endsWith('<QUESTION>'), 'question de l’envoi sans réponse : juste sous la carte ; ensuite, en bas');
-  ok((await journal(DEC, quatre, [], [], null, { bord: true, sansReponse: true })).startsWith('<QUESTION>'), 'Bord : la question reste en tête');
-  lues = 1; h = await journal(DEC, quatre, [], [], null, { bord: true, periode: '3mois', surCarte: l => { lues = l; } });
-  ok(ids(h) === '1234' && lues === null && !/log-carte|data-choisir|trip-ouvrir|trip-choix/.test(h), 'Bord : ni carte, ni période, ni choix, la liste d’avant');
+  // Bord (Jérémie, 28/12/2026) : la même carte, avec ses traces et celles reçues ; la question avant elle ; la liste et le bilan restent les siens
+  const pere = (n, t, x) => so('d:' + n, t, 7, Object.assign({ sid: n, appareil: 'pere', auteur: 'Père (Bord)', pts: P }, x)), recues = [pere('x', Date.UTC(2026, 11, 22, 9)), pere('y', Date.UTC(2026, 2, 3, 9)), pere('z', Date.UTC(2026, 11, 23, 9), { bateau: 'swan' })];
+  const enBord = async (o, code) => { let r = null; const h = await journal(DEC, quatre, recues, [], code, Object.assign({ bord: true, surCarte: (l, note) => { r = { l, note }; } }, o)); return { h, carte: r && r.l.map(t => t.id).join(), note: r && r.note, place: o.place }; };
+  const toutId = x => [...x.matchAll(/ data-id="([^"]+)"/g)].map(m => m[1]).join(), CARTE = '<div class="card carte-log" id="log-carte"></div>';
+  const essais = {
+    'la question d’abord, la carte dessous': async c => (await enBord({ sansReponse: true }, c)).h.startsWith('<QUESTION>' + CARTE),
+    'une fois répondu, la carte en haut, la question en bas': async c => { const b = await enBord({}, c); return b.h.startsWith(CARTE) && b.h.endsWith('<QUESTION>') && !/aria-pressed="true"/.test(b.h); },
+    'la carte reçoit ses traces et celles des autres, du bateau seulement': async c => (await enBord({ periode: '3mois' }, c)).carte === 'd:x,1,2,d:y,3,4',
+    'la période filtre ses sorties et les reçues': async c => toutId((await enBord({ periode: '3mois' }, c)).h) === '1,2,d:z,d:x',
+    'le bilan reste le sien, quelle que soit la période': async c => { const b = await enBord({ periode: '3mois' }, c); return /<b>25,0<\/b><span>milles/.test(b.h) && /<b>3<\/b><span>sorties/.test(b.h); },
+    'la ligne ouvre, la vignette choisit, reçues comprises ; hors de la carte, rien à choisir': async c => { const { h } = await enBord({}, c); return /<button class="trip-ouvrir" data-id="1">/.test(h) && /data-choisir="d:x"/.test(h) && /<button class="trip-ouvrir" data-id="d:x">/.test(h) && !/data-choisir="(2|d:z)"/.test(h) && /<button class="trip" data-id="d:z">/.test(h); },
+    'la moyenne reste sur ses lignes': async c => /moy\. 5,0 nds/.test((await enBord({}, c)).h),
+    'accès retiré : c’est dit': async c => /n’est pas validé par Jérémie/.test((await enBord({ retire: true }, c)).note),
+    'sans réseau : c’est dit, et rien quand tout va bien': async c => /Sans réseau/.test((await enBord({ horsReseau: true }, c)).note) && (await enBord({}, c)).note === '',
+    'carte en panne : la liste et la question restent, et c’est dit': async c => { const place = {}, b = await enBord({ panne: true, sansReponse: true, place }, c).catch(() => ({ h: '' })); return /n’a pas pu s’afficher/.test(place.innerHTML || '') && b.h.startsWith('<QUESTION>') && toutId(b.h).startsWith('1,2,3,4'); }
+  };
+  const fautes = {
+    'la question d’abord, la carte dessous': ['(BORD ? question + place : place + question)', '(place + question)'],
+    'une fois répondu, la carte en haut, la question en bas': ['if (c) h += accord;', 'if (false) h += accord;'],
+    'la carte reçoit ses traces et celles des autres, du bateau seulement': ['TE.duBateau(trips, distantes, bat).bateau.map(x => x.t) : toutes', 'trips.concat(distantes) : toutes'],
+    'la période filtre ses sorties et les reçues': ['vues(distantes).map(', 'distantes.map('],
+    'le bilan reste le sien, quelle que soit la période': ['TE.duBateau(trips, BORD ? [] : distantes, bat)', 'TE.duBateau(trips, distantes, bat)'],
+    'la ligne ouvre, la vignette choisit, reçues comprises ; hors de la carte, rien à choisir': ['ligne(t, equipier(t), dessus(t))', 'ligne(t, equipier(t), true)'],
+    'la moyenne reste sur ses lignes': ['une = BORD || !TE.service()', 'une = !TE.service()'],
+    'accès retiré : c’est dit': ['.membre === false', '.membre === null'],
+    'sans réseau : c’est dit, et rien quand tout va bien': ['navigator.onLine === false', 'navigator.onLine !== false'],
+    'carte en panne : la liste et la question restent, et c’est dit': ['  catch (e) { oublierCarte();', '  catch (e) { throw e;']
+  };
+  for (const n of Object.keys(essais)) {
+    const [a, b] = fautes[n], la = CODE.split(a).length === 2;
+    ok(await essais[n](CODE), 'Bord : ' + n); ok(la && !(await essais[n](CODE.replace(a, () => b)).catch(() => false)), 'contre-épreuve ' + (la ? 'vue' : 'introuvable') + ' : ' + n);
+  }
+  ok((await journal(DEC, [], [], [], null, { bord: true, surCarte: l => { lues = l; } })).includes('Aucune sortie enregistrée') && lues === null, 'Bord sans aucune sortie : pas de carte, la phrase d’accueil');
   console.log(faux ? faux + ' échec(s)' : 'tous les tests passent'); process.exit(faux ? 1 : 0);
 })().catch(e => { console.error('ÉCHEC', e); process.exit(1); });
