@@ -76,6 +76,17 @@ button{font-family:inherit;color:inherit}
 .trip .t1{font-size:12px;color:var(--ink2)}
 .trip .t2{font-size:16px;font-weight:600}
 .trip .t3{font-size:13px;color:var(--ink2)}
+/* O'Tacquet : toucher la ligne ouvre la sortie, toucher sa vignette la choisit sur la carte (rond en coin, coché) */
+div.trip{padding:0;gap:0}
+.trip-ouvrir{flex:1;min-width:0;align-self:stretch;display:flex;align-items:center;text-align:left;border:0;background:none;padding:10px 12px 10px 6px;font:inherit}
+.trip-choix{flex:none;position:relative;display:flex;border:0;background:none;padding:10px 6px 10px 12px}
+.trip-choix i{position:absolute;right:1px;top:5px;width:20px;height:20px;border-radius:50%;border:2px solid var(--ink2);background:var(--card);display:flex;align-items:center;justify-content:center}
+.trip-choix i svg{display:none;width:12px;height:12px;background:none;border-radius:0}
+.trip.sel{border-color:#0A5FE0;box-shadow:inset 0 0 0 1px #0A5FE0}
+.trip.sel .trip-choix>svg polyline{stroke:#0A5FE0}
+.trip.sel .trip-choix i{background:#0A5FE0;border-color:#0A5FE0}
+.trip.sel .trip-choix i svg{display:block}
+.card.carte-log{padding:10px}
 .empty{padding:28px 12px;text-align:center;color:var(--ink2)}
 input.name{width:100%;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px;padding:0 12px}
 .endbox{display:flex;flex-direction:column;gap:8px}
@@ -495,6 +506,7 @@ body.bord [data-act="plein"]{display:none!important}
 <script src="trace.js"></script>
 <script src="traces.js"></script>
 <script src="traces-vue.js"></script>
+<script src="carte-sorties.js"></script>
 <script src="nmea.js"></script>
 <script src="gofree.js"></script>
 <script src="mesures.js"></script>
@@ -533,7 +545,7 @@ const DB = (() => {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   })); };
   const ici = base('otacquet-journal', d => { d.createObjectStore('trips', { keyPath: 'id' }); d.createObjectStore('live'); }), autres = base('otacquet-traces-recues', d => d.createObjectStore('distantes', { keyPath: 'id' }));
-  const tx = async (store, mode, fn) => { const d = await (store === 'distantes' ? autres : ici)(); return new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = () => rej(t.error); }); };
+  const tx = async (store, mode, fn) => { const d = await (store === 'distantes' ? autres : ici)(); return new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = t.onabort = () => rej(t.error); }); };   // onabort : téléphone plein, l'écriture est annulée sans autre signe
   return {
     put: trip => tx('trips', 'readwrite', s => s.put(trip)),
     del: id => tx('trips', 'readwrite', s => s.delete(id)),
@@ -573,7 +585,9 @@ $('b-center').onclick = () => { follow = true; $('b-center').hidden = true; if (
 /* ---------- Enregistrement ---------- */
 let tr = null, watch = null, rec = { state: 'idle' }, last = null, raw = 0, wake = null, tick = null, hiddenAt = 0, gaps = [];
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); } } catch (e) { wake = null; } }
-function signaler(t) { const w = document.getElementById('lock-warn'); if (w) { w.hidden = false; w.textContent = t; } }
+function signaler(t) { const w = document.getElementById('lock-warn'); if (w) { w.hidden = false; w.textContent = t; delete w.dataset.reprise; } }
+// « Enregistrement interrompu retrouvé… » n'a plus d'objet dès qu'on reprend ou qu'on termine ; un autre message, lui, reste
+function finReprise() { const w = document.getElementById('lock-warn'); if (w.dataset.reprise) { delete w.dataset.reprise; w.hidden = true; w.textContent = ''; } }
 window.addEventListener('error', e => signaler('Erreur de l\'appli : ' + e.message));
 window.addEventListener('unhandledrejection', e => signaler('Erreur de l\'appli : ' + (e.reason && e.reason.message || e.reason)));
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -621,6 +635,7 @@ function onPos(p) {
 const chrono = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 function show() { majMesures(); if (rec.start && (rec.state === 'run' || rec.state === 'pause')) $('rec-txt').textContent = (rec.state === 'run' ? '' : 'Pause ') + chrono(Date.now() - rec.start); }
 function setState(st) {
+  if (st !== 'pause') finReprise();
   rec.state = st; if (BORD) $('bord-envoi').hidden = st !== 'idle' || $('bord-envoi').hidden;
   $('ctl-idle').hidden = st !== 'idle'; $('ctl-run').hidden = !(st === 'run' || st === 'pause'); $('ctl-end').hidden = st !== 'end';
   $('rec-dot').className = 'dot' + (st === 'run' ? '' : ' off');
@@ -727,7 +742,7 @@ document.addEventListener('visibilitychange', () => {
   else {
     if (!NATIVE && rec.state === 'run' && hiddenAt && Date.now() - hiddenAt > 30000) {
       const g = { from: hiddenAt, to: Date.now() }; gaps.push(g);
-      const w = $('lock-warn'); w.hidden = false;
+      const w = $('lock-warn'); w.hidden = false; delete w.dataset.reprise;
       w.textContent = 'Trace interrompue ' + durLong((g.to - g.from) / 1000) + ' (écran verrouillé ou appli quittée) : la distance de ce trou est comptée en ligne droite.';
     }
     hiddenAt = 0; if (rec.state === 'run') keepAwake();
@@ -757,7 +772,7 @@ async function bordEnvoi() {
   if (!BORD) return; const box = $('bord-envoi');
   const t = (await DB.all()).sort((x, y) => y.start - x.start)[0];
   box.hidden = !t || rec.state !== 'idle'; if (!t) return;
-  $('bord-envoi-t').textContent = 'Dernière sortie : ' + t.name + ' · ' + fr(t.stats.distanceNM, 1) + ' M · ' + (t.ins && t.ins.length ? t.ins.length + ' relevés du B&G' : 'sans données du B&G');
+  $('bord-envoi-t').textContent = 'Dernière sortie : ' + t.name + ' · ' + J.milles(t.stats.distanceNM, 1) + ' M · ' + (t.ins && t.ins.length ? t.ins.length + ' relevés du B&G' : 'sans données du B&G');
   // les relevés du B&G partent seuls au carnet de bord ; l'envoi par message reste en secours
   const e = window.CarnetEcran && window.CarnetEcran.etatSortie ? window.CarnetEcran.etatSortie(t.id) : null;
   const sansReponse = !!(window.CarnetEcran && window.CarnetEcran.service()) && !window.Accord.choix();   // la question du Journal : dite ici aussi, sinon rien ne partirait plus sans que personne le voie
@@ -786,31 +801,59 @@ async function openLog() {
   const months = []; const now = new Date(); for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push([d, parMois[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')] || 0]); }
   const mx = Math.max(1, ...months.map(m => m[1]));
   let h = `<div class="card"><div class="label">Saison ${yr}</div>
-    <div class="big3"><div><b>${fr(S.totalNM, S.totalNM < 100 ? 1 : 0)}</b><span>milles</span></div><div><b>${S.trips}</b><span>sorties</span></div><div><b>${durLong(S.movingS)}</b><span>en mouvement</span></div></div>
-    <div class="bars" role="img" aria-label="Milles par mois">${months.map(([d, v], i) => `<div class="bar${i === 5 ? ' cur' : ''}"><span>${v ? fr(v, v < 10 ? 1 : 0) : ''}</span><i style="height:${Math.round(v / mx * 60)}px"></i>${MOIS[d.getMonth()]}</div>`).join('')}</div>
-    ${S.trips ? `<p class="note" style="margin:8px 0 0">Plus longue sortie ${fr(S.longestNM, 1)} M</p>` : ''}${S.enDuree ? `<p class="note" style="margin:4px 0 0">Temps en mouvement : dont ${S.enDuree} ${S.enDuree > 1 ? 'sorties' : 'sortie'} en durée totale, faute de trace.</p>` : ''}${manque ? `<p class="note" style="margin:4px 0 0">Sans ${manque} ${manque > 1 ? 'sorties supprimées' : 'sortie supprimée'} de ce téléphone.</p>` : ''}</div>`;
+    <div class="big3"><div><b>${J.milles(S.totalNM, S.totalNM < 100 ? 1 : 0)}</b><span>milles</span></div><div><b>${S.trips}</b><span>sorties</span></div><div><b>${durLong(S.movingS)}</b><span>en mouvement</span></div></div>
+    <div class="bars" role="img" aria-label="Milles par mois">${months.map(([d, v], i) => `<div class="bar${i === 5 ? ' cur' : ''}"><span>${v ? J.milles(v, v < 10 ? 1 : 0) : ''}</span><i style="height:${Math.round(v / mx * 60)}px"></i>${MOIS[d.getMonth()]}</div>`).join('')}</div>
+    ${S.trips ? `<p class="note" style="margin:8px 0 0">Plus longue sortie ${J.milles(S.longestNM, 1)} M</p>` : ''}${S.enDuree ? `<p class="note" style="margin:4px 0 0">Temps en mouvement : dont ${S.enDuree} ${S.enDuree > 1 ? 'sorties' : 'sortie'} en durée totale, faute de trace.</p>` : ''}${manque ? `<p class="note" style="margin:4px 0 0">Sans ${manque} ${manque > 1 ? 'sorties supprimées' : 'sortie supprimée'} de ce téléphone.</p>` : ''}</div>`;
   const titre = t => `<div class="label" style="padding:4px 2px 0">${t}</div>`, equipier = t => esc(t.sid ? t.auteur : window.BateauEcran.nom() || 'Ce téléphone');
-  const ligne = (t, fin) => `<button class="trip" data-id="${esc(t.id)}">${thumb(t.pts, 56, 56)}<div style="min-width:0"><div class="t1">${dateTxt(t.start)} · ${hm(t.start)}</div><div class="t2">${esc(t.name)}</div><div class="t3">${fr(t.stats.distanceNM, 1)} M · ${durLong(t.stats.durationS)} · ${fin}</div></div></button>`;
+  const corps = (t, fin) => `<div style="min-width:0"><div class="t1">${dateTxt(t.start)} · ${hm(t.start)}</div><div class="t2">${esc(t.name)}</div><div class="t3">${J.milles(t.stats.distanceNM, 1)} M · ${durLong(t.stats.durationS)} · ${fin}</div></div>`;
+  // toucher la ligne ouvre la sortie (Jérémie, 28/12/2026) ; avec la carte d'ensemble, la vignette d'une sortie qui a une trace la choisit. Bord garde sa ligne d'avant
+  const ligne = (t, fin, surCarte) => surCarte && aTrace(t) ? `<div class="trip" data-ligne="${esc(t.id)}"><button class="trip-choix" data-choisir="${esc(t.id)}" aria-pressed="false" aria-label="Choisir sur la carte : ${esc(t.name)}">${thumb(t.pts, 56, 56)}<i><svg viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5l2.5 2.5 4.5-5.5"/></svg></i></button><button class="trip-ouvrir" data-id="${esc(t.id)}">${corps(t, fin)}</button></div>`
+    : `<button class="trip" data-id="${esc(t.id)}">${thumb(t.pts, 56, 56)}${corps(t, fin)}</button>`;
   const moyenne = t => `moy. ${fr(t.stats.avgKn || 0, 1)} nds`, une = BORD || !TE.service();   // sur le site et dans Bord, la liste ne tient que les sorties de ce téléphone : la moyenne, comme avant
+  // la période choisie sur la carte filtre la liste, jamais le bilan de saison
+  const toutes = une ? trips : V.bateau.map(x => x.t), CS = BORD ? null : window.CarteSorties, vues = l => CS ? CS.filtrer(l, CS.periode(), Date.now()) : l;
   h += titre('Sorties');
-  if (!(une ? trips : V.bateau).length) h += `<div class="card empty">Aucune sortie enregistrée. Lance l'enregistrement depuis l'onglet « En mer » : la trace, les milles et les vitesses apparaîtront ici.</div>`;
-  if (une) h += trips.map(t => ligne(t, moyenne(t))).join('');
+  if (toutes.length && !vues(toutes).length) h += '<div class="card empty">Aucune sortie sur cette période.</div>';
+  if (!toutes.length) h += `<div class="card empty">Aucune sortie enregistrée. Lance l'enregistrement depuis l'onglet « En mer » : la trace, les milles et les vitesses apparaîtront ici.</div>`;
+  if (une) h += vues(trips).map(t => ligne(t, moyenne(t), !BORD)).join('');
   else {
-    h += V.bateau.map(x => ligne(x.t, equipier(x.t))).join('');
+    h += vues(toutes).map(t => ligne(t, equipier(t), true)).join('');
     // ses propres sorties sur un autre bateau restent visibles, hors du bilan (28/12/2026)
-    for (const id of new Set(V.autres.map(x => x.bateau))) h += titre('Tes sorties sur ' + esc(window.BateauEcran.nomBateau(id))) + V.autres.filter(x => x.bateau === id).map(x => ligne(x.t, equipier(x.t))).join('');
+    const autres = vues(V.autres); for (const id of new Set(autres.map(x => x.bateau))) h += titre('Tes sorties sur ' + esc(window.BateauEcran.nomBateau(id))) + autres.filter(x => x.bateau === id).map(x => ligne(x.t, equipier(x.t))).join('');
   }
   if (BORD && distantes.length) h += titre('Reçues des autres téléphones') + distantes.map(t => ligne(t, equipier(t))).join('');
   if (TE.service()) {
     const c = window.Accord.choix(), CE = window.CarnetEcran, attente = new Set(trips.filter(TE.aEnvoyer).map(t => t.id).concat(CE.sortiesEnFile()));
     $('log-sub').textContent = c === 'oui' ? 'Traces gardées ici et dans le service privé' : 'Traces gardées sur ce téléphone';
     const carte = window.Accord.carte({ attente: attente.size, envoyees: trips.filter(t => TE.envoyee(t.id)).length, total: trips.length, valide: CE.service().membre });
-    h = c ? h + carte : carte + h;   // pas encore répondu : en tête ; ensuite, en bas
+    h = c ? h + carte : carte + h;   // pas encore répondu : en tête, juste sous la carte des traces ; ensuite, en bas
   } else $('log-sub').textContent = 'Traces gardées sur ce téléphone';
+  if (CS && toutes.length) h = '<div class="card carte-log" id="log-carte"></div>' + h;   // toujours tout en haut (Jérémie, 28/12/2026)
   el.innerHTML = h;
-  el.querySelectorAll('.trip').forEach(b => b.onclick = () => openTrip(cleSortie(b.dataset.id)));
+  el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => openTrip(cleSortie(b.dataset.id)));
+  el.querySelectorAll('[data-choisir]').forEach(b => b.onclick = () => ensemble.basculer(b.dataset.choisir));
+  placerEnsemble(CS && toutes.length ? toutes : null);
   el.querySelectorAll('[data-accord]').forEach(b => b.onclick = () => repondre(b.dataset.accord));
   el.querySelectorAll('[data-donnees]').forEach(b => b.onclick = () => ouvrirDonnees('log'));
+}
+/* Carte d'ensemble en haut du Journal (carte-sorties.js) : gardée d'un dessin du Journal à l'autre, avec son cadrage et sa sélection */
+let ensemble = null;
+function placerEnsemble(sorties) {
+  if (!sorties || !window.L) { if (ensemble) { ensemble.barre.hidden = true; } return; }
+  if (!ensemble) ensemble = new CarteSorties.Carte({ carte: makeMap, agrandir: true, barre: () => $('v-log'), periode: openLog, selection: marquerChoisies, ouvrir: id => openTrip(cleSortie(id)), comparer: comparerSorties, geste: 'sa vignette plus bas',
+    date: s => dateTxt(s.start) + ' · ' + J.milles(s.distanceNM, 1) + ' M' + (s.auteur ? ' · ' + s.auteur : '') });
+  $('log-carte').appendChild(ensemble.el);
+  ensemble.montrer(sorties.map(t => ({ id: String(t.id), start: t.start, name: t.name, auteur: t.auteur, distanceNM: t.stats.distanceNM, pts: t.pts })));
+  marquerChoisies(ensemble.sel);
+}
+function marquerChoisies(ids) {
+  $('log').querySelectorAll('[data-ligne]').forEach(d => { const oui = ids.includes(d.dataset.ligne); d.classList.toggle('sel', oui); d.firstElementChild.setAttribute('aria-pressed', String(oui)); });
+}
+// de deux à quatre sorties choisies : l'écran de comparaison, tel quel
+async function comparerSorties(ids) {
+  await openTrip(cleSortie(ids[0]));
+  const l = (await Promise.all(ids.slice(1).map(i => sortieDe(cleSortie(i))))).filter(Boolean); if (!l.length) return;
+  affichees = affichees.slice(0, 1).concat(l); montrerTraces(false); l.forEach(completer);
 }
 // la réponse du Journal vaut pour les trois envois : ce qui attendait part, ou tout s'arrête
 function repondre(v) {
@@ -829,15 +872,15 @@ const cleSortie = id => /^[ds]:/.test(id) ? id : +id, sortieDe = id => /^[ds]:/.
 // relevés du B&G d'une trace reçue : lus au premier affichage, puis gardés
 async function completer(t) {
   const lus = await window.TracesEcran.releves(t); if (!affichees.includes(t)) return;
-  if (lus) { montrerTraces(true); if (affichees[0] === t && $('b-csv')) $('b-csv').disabled = false; }
-  else if (rienAMontrer(t)) $('trip-vue').innerHTML = `<p class="note">${t.sid ? 'Relevés pas encore lus sur ce téléphone : rouvre cette sortie avec du réseau, ils y resteront ensuite.' : 'Sortie sans trace ni relevés du B&amp;G.'}</p>`;
+  if (lus) { if (!rienAMontrer(t)) montrerTraces(true); if (affichees[0] === t && $('b-csv')) $('b-csv').disabled = !(t.ins && t.ins.length); }
+  if (rienAMontrer(t)) $('trip-vue').innerHTML = `<p class="note">${t.ins && t.ins.length ? 'Un seul relevé du B&amp;G pour cette sortie : rien à faire défiler.' : t.sid && !lus ? 'Relevés pas encore lus sur ce téléphone : rouvre cette sortie avec du réseau, ils y resteront ensuite.' : 'Sortie sans trace ni relevés du B&amp;G.'}</p>`;
 }
-const rienAMontrer = t => affichees[0] === t && !aTrace(t) && !(t.ins && t.ins.length);
+const rienAMontrer = t => affichees[0] === t && !aTrace(t) && !(t.ins && t.ins.length > 1);   // la même règle que TracesVue : un relevé seul ne se fait pas défiler
 const aTrace = t => !!t.pts && t.pts.length > 1;
 function montrerTraces(garder) { $('trip-carte').hidden = !affichees.some(aTrace); if (map2) map2.invalidateSize(); if (vue) vue.montrer(affichees, garder); $('trip').hidden = affichees.length > 1; }
 async function choisirComparee() {
   const l = (await DB.all()).concat(await DB.distantes()).filter(t => t.pts && t.pts.length > 1 && !affichees.some(a => a.id === t.id)).sort((x, y) => y.start - x.start);
-  $('cmp-liste').innerHTML = l.length ? l.map(t => `<button class="ajout" data-id="${esc(t.id)}"><b>${esc(t.name)}</b><span>${dateTxt(t.start)} · ${hm(t.start)} · ${fr(t.stats.distanceNM, 1)} M${t.auteur ? ' · ' + esc(t.auteur) : ''}</span></button>`).join('') : '<p class="note">Aucune autre sortie à comparer.</p>';
+  $('cmp-liste').innerHTML = l.length ? l.map(t => `<button class="ajout" data-id="${esc(t.id)}"><b>${esc(t.name)}</b><span>${dateTxt(t.start)} · ${hm(t.start)} · ${J.milles(t.stats.distanceNM, 1)} M${t.auteur ? ' · ' + esc(t.auteur) : ''}</span></button>`).join('') : '<p class="note">Aucune autre sortie à comparer.</p>';
   $('cmp').hidden = false;
 }
 $('cmp-fermer').onclick = () => { $('cmp').hidden = true; };
@@ -857,7 +900,7 @@ async function openTrip(id) {
   const s = t.stats, nds = v => v == null ? '–' : fr(v, 1) + ' <small>nds</small>';
   $('trip').innerHTML = `<div style="font-size:20px;font-weight:600">${esc(t.name)}</div>
    <div class="grid">
-    <div class="cell"><span>Distance</span><b>${fr(s.distanceNM, 2)} <small>M</small></b></div>
+    <div class="cell"><span>Distance</span><b>${J.milles(s.distanceNM, 2)} <small>M</small></b></div>
     <div class="cell"><span>Durée</span><b>${durTxt(s.durationS)}</b></div>
     <div class="cell"><span>En mouvement</span><b>${s.movingS == null ? '–' : durTxt(s.movingS)}</b></div>
     <div class="cell"><span>Moyenne</span><b>${nds(s.avgKn)}</b></div>
@@ -867,7 +910,7 @@ async function openTrip(id) {
    ${t.gaps && t.gaps.length ? `<p class="warn">${t.gaps.length} interruption(s) de la trace, écran verrouillé.</p>` : ''}
    <div class="btns"><button class="btn" id="b-gpx" ${aTrace(t) ? '' : 'disabled'}>Exporter en GPX</button><button class="btn" id="b-csv" ${t.ins && t.ins.length ? '' : 'disabled'}>Instruments (CSV)</button></div>
    ${t.sid && !aTrace(t) ? '<p class="note">Pas de trace reçue pour cette sortie : la carte apparaîtra ici si elle arrive.</p>' : ''}
-   ${t.sid ? `<p class="note">Enregistrée par ${esc(t.auteur)}. ${aTrace(t) ? 'Seul Jérémie peut l’effacer, depuis la console.' : 'Pour la faire effacer, demande à Jérémie.'}</p>` : '<div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>'}
+   ${t.sid ? `<p class="note">Enregistrée par ${esc(t.auteur)}. ${aTrace(t) ? 'Seul Jérémie peut effacer sa trace, depuis la console ; ses relevés du B&amp;G, s’il y en a, restent au service.' : 'Pour la faire effacer, demande à Jérémie.'}</p>` : '<div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>'}
    <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone ?${window.TracesEcran.envoyee(t.id) || etatRel === 'envoyee' ? ' Ce qui est déjà parti reste dans le service privé : seul Jérémie peut l’effacer.' : ''}${window.Accord.donne() && window.TracesEcran.service() && (etatRel === 'attente' || etatRel === 'sautee' || window.TracesEcran.aEnvoyer(t)) ? ' Ce qui n’est pas encore parti ne partira plus.' : ''}</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
    ${t.sid ? '' : `<p class="dbg">${s.points} points gardés sur ${s.raw || '?'} reçus du GPS · ${s.rejected} écartés (imprécis ou sauts)</p>`}`;
   const base = nomFichier(t.name);
@@ -898,7 +941,8 @@ function tab(w) {
 }
 $('t-rec').onclick = () => tab('rec');
 $('t-set').onclick = () => { tab('set'); window.Reglages && window.Reglages.render(); };
-$('t-log').onclick = () => openLog();
+// l'onglet ouvre toujours le Journal dans le même état : en haut, rien de choisi ; revenir d'une sortie garde le choix
+$('t-log').onclick = async () => { await openLog(); $('log').scrollTop = 0; if (ensemble) ensemble.depart(); };
 $('t-car').onclick = () => { tab('car'); window.CarnetEcran.dessiner(); };
 $('t-bat').onclick = () => { tab('bat'); window.BateauEcran.dessiner(); };
 
@@ -910,7 +954,7 @@ $('t-bat').onclick = () => { tab('bat'); window.BateauEcran.dessiner(); };
     if (lv && lv.pts && lv.pts.length) {
       tr = J.Trace.fromPoints([]); tr.pts = lv.pts; rec = { id: lv.id, start: lv.start, state: 'pause' }; gaps = lv.gaps || []; ins = (lv.ins || []).map(r => r.length === INS_KEYS.length + 2 ? r.filter((x, i) => i !== 13) : r);   // enregistrement commencé avant le 28/12/2026 : colonne de la température de l'eau retirée
       if (line) line.setLatLngs(lv.pts.map(p => [p.lat, p.lon]));
-      const w = $('lock-warn'); w.hidden = false; w.textContent = 'Enregistrement interrompu retrouvé (' + fr(tr.stats().distanceNM, 2) + ' M depuis ' + hm(lv.start) + ') : reprends-le ou termine-le.';
+      const w = $('lock-warn'); w.hidden = false; w.textContent = 'Enregistrement interrompu retrouvé (' + J.milles(tr.stats().distanceNM, 2) + ' M depuis ' + hm(lv.start) + ') : reprends-le ou termine-le.'; w.dataset.reprise = '1';
       setState('pause'); clearInterval(tick); tick = setInterval(() => { show(); showIns(); if (!NATIVE) sampleIns(Date.now()); alerteBG(Date.now()); suiviMer(); suiviVerrou(); }, 500); clearInterval(rec.saver); rec.saver = setInterval(saveLive, 15000); show();
     }
   } catch (e) {}

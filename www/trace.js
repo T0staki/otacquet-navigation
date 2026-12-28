@@ -114,25 +114,29 @@
      - une sortie compte à partir de 0,1 mille : un essai à quai reste dans la liste, pas dans le bilan ;
      - deux téléphones à bord en même temps font une seule sortie, la plus longue en milles, s'ils se recouvrent sur plus de la moitié du plus court ;
        deux enregistrements d'un même téléphone ne sont jamais fusionnés ;
-     - milles au centième, comme au service : le même bilan des deux côtés ;
+     - milles : la somme des valeurs exactes, arrondie une seule fois, à l'affichage (milles(), plus bas) ; le seuil et le choix de la plus longue se font au centième, comme au service, pour compter les mêmes sorties des deux côtés ;
      - sans temps en mouvement (il n'est que dans la trace ; 0 en est un), la durée totale, et « enDuree » dit combien de sorties sont dans ce cas.
      l : [{ start, end (ms), distanceNM, movingS, durationS, appareil }], toutes du même bateau ; o.min : autre seuil en milles. */
   const MIN_NM = 0.1;
   function season(l, o) {
-    const min = o && o.min != null ? o.min : MIN_NM, su = x => x != null && isFinite(+x), n = x => su(x) ? +x : 0, milles = t => Math.round(n(t.distanceNM) * 100) / 100;
+    const min = o && o.min != null ? o.min : MIN_NM, su = x => x != null && isFinite(+x), n = x => su(x) ? +x : 0, centieme = t => Math.round(n(t.distanceNM) * 100) / 100;
     const fin = t => Math.max(n(t.end), t.start + n(t.durationS) * 1000);
     const memes = (a, b) => a.appareil !== b.appareil && Math.min(fin(a), fin(b)) - Math.max(a.start, b.start) > Math.min(fin(a) - a.start, fin(b) - b.start) / 2;
     const gardees = [];
-    for (const t of (l || []).filter(t => milles(t) >= min).sort((a, b) => milles(b) - milles(a) || a.start - b.start)) if (!gardees.some(g => memes(g, t))) gardees.push(t);
+    for (const t of (l || []).filter(t => centieme(t) >= min).sort((a, b) => centieme(b) - centieme(a) || a.start - b.start)) if (!gardees.some(g => memes(g, t))) gardees.push(t);
     const m = {}; let nm = 0, s = 0, enDuree = 0;
     for (const t of gardees) {
-      const d = new Date(t.start), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), nmi = milles(t);
+      const d = new Date(t.start), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), nmi = n(t.distanceNM);
       m[k] = (m[k] || 0) + nmi; nm += nmi;
       if (su(t.movingS)) s += +t.movingS; else { s += n(t.durationS); enDuree++; }
     }
-    return { months: m, totalNM: nm, trips: gardees.length, movingS: s, longestNM: gardees.length ? milles(gardees[0]) : 0, enDuree, gardees };
+    return { months: m, totalNM: nm, trips: gardees.length, movingS: s, longestNM: gardees.length ? n(gardees[0].distanceNM) : 0, enDuree, gardees };
   }
 
-  const api = { Trace, season, distM, bearing, NM, MS_TO_KN, OPT };
+  /* Des milles à l'écran : un seul arrondi, à partir de la valeur exacte, le même dans les applis et la console. Une moitié monte : 67,65 donne 67,7,
+     même quand la somme calculée vaut 67,64999999999999 (d'où le milliardième ajouté). */
+  const milles = (x, d) => x == null || !isFinite(x) ? '–' : (Math.round((+x + 1e-9) * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
+
+  const api = { Trace, season, milles, distM, bearing, NM, MS_TO_KN, OPT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Journal = api;
 })(typeof self !== 'undefined' ? self : this);

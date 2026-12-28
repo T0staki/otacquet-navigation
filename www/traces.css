@@ -35,3 +35,26 @@
 .tv-l em{grid-column:1/-1;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
 .tv-l em i{display:block;height:100%}
 .tv-l small{grid-column:1/-1;font-size:12px;color:var(--ink2)}
+/* Carte d'ensemble des sorties (carte-sorties.js) : en haut du Journal d'O'Tacquet et de l'écran Sorties de la console */
+.cs{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cs-periode{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;order:1}
+.cs-periode button{min-height:44px;padding:2px 4px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:13px;line-height:1.15;font-weight:600;cursor:pointer}
+.cs-periode button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.cs-carte{position:relative;height:300px;border-radius:12px;overflow:hidden;border:1px solid var(--line);z-index:0}
+.cs-fond{position:absolute;inset:0;font:inherit}
+.cs-btns{position:absolute;z-index:1000;right:10px;top:10px;display:flex;flex-direction:column;gap:8px}
+.cs-btns button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.cs-note{margin:0;font-size:13px;line-height:1.35;color:var(--ink2);order:2}
+.cs-barre{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--card);border-top:1px solid var(--line);color:var(--ink)}
+.cs-txt{flex:1;min-width:0;display:flex;flex-direction:column}
+.cs-txt b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-txt span{font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-barre button{flex:none;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.cs-barre button.fort{background:#0A5FE0;border-color:#0A5FE0;color:#fff;padding:0 16px}
+.cs-barre button:disabled{opacity:.45;cursor:default}
+/* plein écran (iPhone) : la période en haut, la carte, la barre de sélection en bas */
+.cs.plein{position:fixed;inset:0;z-index:950;gap:0;background:var(--bg);padding-top:env(safe-area-inset-top,0px)}
+.cs.plein .cs-periode{order:0;padding:8px max(14px,env(safe-area-inset-right,0px)) 8px max(14px,env(safe-area-inset-left,0px))}
+.cs.plein .cs-carte{order:1;flex:1;height:auto;border:0;border-radius:0}
+.cs.plein .cs-note{display:none}
+.cs.plein .cs-barre{order:3;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}

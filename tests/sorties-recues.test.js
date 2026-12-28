@@ -50,7 +50,7 @@ const FAUTES = [
   ...['une liste, la plus récente en premier, sans doublon ni sortie d’un autre bateau', 'sortie sans bateau noté : celui du service, sinon celui du profil ; autre bateau à part', 'sortie supprimée d’ici : elle ne revient pas', 'le bilan sait qu’une sortie supprimée manque, sans compter l’essai à quai']
     .map(n => [n, "const ms = t => Math.trunc(typeof t === 'string' ? Date.parse(t) : t);", "const ms = t => typeof t === 'string' ? Date.parse(t) : t;", 'traces.js']),
   ['bateau déjà connu : gardé même si le service n’a plus la sortie', 'const bats = connus(); for', 'const bats = {}; for'],
-  ['relevés lus trop tard : une sortie déjà oubliée n’est pas réécrite', 'await o.DB.completerDistante(t); return true;', 'await o.DB.garderDistante(t); return true;'],
+  ['relevés lus trop tard : une sortie déjà oubliée n’est pas réécrite', 'await o.DB.completerDistante(t);', 'await o.DB.garderDistante(t);'],
   ['une liste, la plus récente en premier, sans doublon ni sortie d’un autre bateau', 'x.bateau === bat && !ici.has(ms(x.debut)) && !sienne(x)', 'x.bateau === bat && !sienne(x)'],
   ['sortie sans bateau noté : celui du service, sinon celui du profil ; autre bateau à part', 't.bateau || bats[ms(t.start)] || bat', 't.bateau || bat'],
   ['sortie supprimée d’ici : elle ne revient pas', '!ici.has(ms(x.debut)) && !sienne(x)', '!ici.has(ms(x.debut))'],

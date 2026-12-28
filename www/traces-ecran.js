@@ -76,7 +76,9 @@
     if (!S || !t.sid || (t.ins && t.ins.length)) return false;
     try {
       const l = await S.lecture('sorties?select=ins_keys,ins,ris,genois&debut=eq.' + encodeURIComponent(new Date(t.start).toISOString()) + '&appareil=eq.' + encodeURIComponent(t.appareil) + '&limit=1'); if (!l[0]) return false;
-      t.insKeys = l[0].ins_keys; t.ins = l[0].ins; t.voilure = { ris: l[0].ris, genois: l[0].genois }; await o.DB.completerDistante(t); return true;
+      t.insKeys = l[0].ins_keys; t.ins = l[0].ins; t.voilure = { ris: l[0].ris, genois: l[0].genois }; 
+      try { await o.DB.completerDistante(t); } catch (e) {}   // téléphone plein : lus et montrés quand même, relus la prochaine fois
+      return true;
     } catch (e) { return false; }
   }
   function start(x) {
