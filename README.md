@@ -5,7 +5,7 @@ Appli web de navigation et journal de bord pour O'Tacquet (Bavaria 31 Cruiser), 
 - **En mer** : enregistrement de la trace GPS, carte littorale SHOM/IGN (OpenStreetMap hors de sa couverture), distance en milles, durée, vitesse, moyenne, pointe sur 30 s, route fond.
 - **Journal** : sorties enregistrées sur le téléphone, cumul de la saison, détail de chaque sortie, export GPX.
 
-Les traces restent sur le téléphone (IndexedDB) : ce dépôt ne contient que le code.
+Les traces restent sur le téléphone (IndexedDB) ; l'appli iPhone peut en garder une copie dans un service privé, seulement si l'utilisateur l'accepte. Ce dépôt ne contient que le code.
 
 Installation sur iPhone : ouvrir le site dans Safari, puis Partager › Sur l'écran d'accueil. Pendant l'enregistrement, garder l'écran allumé : Safari coupe le GPS quand l'écran se verrouille.
 

@@ -39,7 +39,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Pour continuer à enregistrer la trace quand l'écran est verrouillé.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pour enregistrer la trace de tes navigations et calculer milles et vitesses.</string>
+	<string>Pour enregistrer la trace de tes navigations et calculer milles et vitesses. La trace reste sur ce téléphone, sauf si tu choisis de l'envoyer au service privé du bateau.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
