@@ -1,5 +1,5 @@
 /* Carte d'ensemble des sorties (www/carte-sorties.js) : période, sélection, tracé allégé, cadrage. Positions fictives. Chaque règle a sa contre-épreuve : la même, volontairement faussée, doit être vue. */
-const fs = require('fs'), path = require('path'), www = path.join(__dirname, '../www'), src = fs.readFileSync(path.join(www, 'carte-sorties.js'), 'utf8');
+const fs = require('fs'), path = require('path'), www = path.join(__dirname, '../www'), src = fs.readFileSync(path.join(www, 'carte-sorties.js'), 'utf8'), page = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
 const charger = code => { const m = { exports: {} }; new Function('module', 'self', 'require', code)(m, {}, f => require(path.join(www, f))); return m.exports; };
 const le = (a, m, j, h) => new Date(a, m - 1, j, h || 0).getTime(), NOW = le(2026, 12, 28, 15), so = (id, start, pts) => ({ id, start, pts: pts === undefined ? [[0, 48, -3], [1, 48.1, -3]] : pts });
 const noms = l => l.map(s => s.id).join(), tr = (C, id, pts) => { const ll = C.alleger(pts); return { id, ll, bo: C.boite(ll) }; };
@@ -40,15 +40,18 @@ for (const [n, f] of Object.entries(REGLES)) {
   if (!bon || !vue) faux++; console.log((bon ? vue ? 'ok    ' : 'ÉCHEC contre-épreuve non vue : ' : 'ÉCHEC ') + n);
 }
 // l'état de départ (Jérémie, 28/12/2026) : « Toutes », rien de choisi, tout en gris, cadré sur toutes les traces ; et le retour à cet état
-function essaiCarte(code) {
+function essaiCarte(code, ecran) {
   const el = () => { const q = {}, e = { innerHTML: '', textContent: '', hidden: false, dataset: {}, style: {}, classList: { toggle() {} }, addEventListener() {}, setAttribute() {}, appendChild() {}, querySelectorAll: () => [], querySelector: x => q[x] || (q[x] = el()) }; return e; };
   const traits = { gris: [], bleu: [] }, cadres = [], ecrits = [], couche = () => { const l = []; l.addTo = () => l; l.clearLayers = () => { l.length = 0; }; return l; }, groupes = [], panneaux = {};
-  const L = { canvas: o => o.pane, layerGroup: () => { const g = couche(); groupes.push(g); return g; }, polyline: (ll, o) => ({ addTo: g => { g.push(o); } }) };
-  const carte = { options: {}, createPane: n => panneaux[n] = { style: {} }, getPane: n => panneaux[n], on() {}, dragging: { disable() {}, enable() {} }, invalidateSize() {}, fitBounds: b => cadres.push(b.flat().join()) };
-  const m = { exports: {} }; new Function('module', 'self', 'require', 'document', code)(m, { L, localStorage: { getItem: () => '3mois', setItem: (...a) => ecrits.push(a) } }, f => require(path.join(www, f)), { createElement: el });
-  const X = m.exports, hote = el(), C = new X.Carte({ carte: () => carte, agrandir: true, barre: () => hote, periode() {}, selection() {}, ouvrir() {}, comparer() {}, geste: 'g', date: () => '' });
+  const L = { canvas: o => o.pane, layerGroup: () => { const g = couche(); groupes.push(g); return g; }, polyline: (ll, o) => ({ addTo: g => { g.push(o); } }), map: () => carte, tileLayer: (url, o) => ({ addTo() { fonds.push([url, o]); } }) }, fonds = [];
+  const carte = { options: {}, setView: () => carte, createPane: n => panneaux[n] = { style: {} }, getPane: n => panneaux[n], on() {}, dragging: { disable() {}, enable() {} }, invalidateSize() {}, fitBounds: b => cadres.push(b.flat().join()) };
+  const m = { exports: {} }; new Function('module', 'self', 'require', 'document', code)(m, { L, devicePixelRatio: ecran || 3, localStorage: { getItem: () => '3mois', setItem: (...a) => ecrits.push(a) } }, f => require(path.join(www, f)), { createElement: el });
+  const X = m.exports, hote = el(), C = new X.Carte({ agrandir: true, barre: () => hote, periode() {}, selection() {}, ouvrir() {}, comparer() {}, geste: 'g', date: () => '' });
   const l = ['a', 'b', 'c'].map((id, i) => so(id, NOW - i * 200 * 86400000, [[0, 48 + i / 10, -3], [1, 48.05 + i / 10, -3]])), tout = '48,-3,48.25,-3', bleus = () => groupes[1].length, r = {};
   C.montrer(l); r['à l’ouverture : « Toutes », trois traces grises, rien de choisi, cadré sur toutes'] = X.periode() === 'tout' && groupes[0].length === 3 && !bleus() && C.barre.hidden && !C.sel.length && cadres.pop() === tout;
+  const g = groupes[0][0], [, shom] = fonds; r['traces non choisies : pointillés carrés gris foncé, voile sur le calque entier'] = g.color === '#455058' && g.weight === 3.5 && g.dashArray === '3.5 2.5' && g.lineCap === 'butt' && g.opacity === undefined && panneaux['cs-gris'].style.opacity === 0.8;
+  r['écran fin : images SHOM du niveau suivant, moitié plus petites, jamais au-delà du niveau 16'] = shom[1].tileSize === 128 && shom[1].zoomOffset === 1 && shom[1].maxNativeZoom + shom[1].zoomOffset === 16;
+  r['le fond SHOM est celui de l’écran Trace'] = page.includes("const SHOM_IGN = '" + shom[0] + "'");
   C.basculer('a'); C.basculer('b'); r['deux choisies : en bleu, les trois grises restent derrière'] = bleus() === 4 && groupes[0].length === 3 && !C.barre.hidden;
   cadres.length = 0; C.agir('vider'); r['tout désélectionner : l’état de départ'] = !bleus() && C.barre.hidden && cadres.pop() === tout;
   C.basculer('a'); C.agrandir(true); C.agir('vider'); r['« Désélectionner » ne ferme pas le plein écran'] = C.plein; C.basculer('a'); C.depart(); r['rouvrir l’écran : plein écran fermé, rien de choisi'] = !C.plein && !C.sel.length;
@@ -56,7 +59,8 @@ function essaiCarte(code) {
   X.garderPeriode('tout'); C.montrer(l); C.bouge = true; cadres.length = 0; C.montrer(l.concat(so('d', NOW))); r['une trace arrive pendant qu’on regarde ailleurs : la carte ne saute pas'] = !cadres.length;
   return r;
 }
-const FAUTES_CARTE = { 'à l’ouverture : « Toutes », trois traces grises, rien de choisi, cadré sur toutes': ["let choisie = 'tout'", "let choisie = root.localStorage.getItem('p')"], 'deux choisies : en bleu, les trois grises restent derrière': ['this.bleu.clearLayers();', 'this.bleu.clearLayers(); this.gris.clearLayers();'],
+const FAUTES_CARTE = { 'traces non choisies : pointillés carrés gris foncé, voile sur le calque entier': ['weight: 3.5, dashArray', 'weight: 1.5, dashArray'], 'écran fin : images SHOM du niveau suivant, moitié plus petites, jamais au-delà du niveau 16': ['maxNativeZoom: 15', 'maxNativeZoom: 16'], 'le fond SHOM est celui de l’écran Trace': ['TILEMATRIXSET=PM_6_16&', 'TILEMATRIXSET=PM&'],
+  'à l’ouverture : « Toutes », trois traces grises, rien de choisi, cadré sur toutes': ["let choisie = 'tout'", "let choisie = root.localStorage.getItem('p')"], 'deux choisies : en bleu, les trois grises restent derrière': ['this.bleu.clearLayers();', 'this.bleu.clearLayers(); this.gris.clearLayers();'],
   'tout désélectionner : l’état de départ': ['{ this.choisir([]); this.cadrer(); }', '{ this.choisir([]); }'], '« Désélectionner » ne ferme pas le plein écran': ['{ this.choisir([]); this.cadrer(); }', '{ this.agrandir(false); this.choisir([]); }'],
   'rouvrir l’écran : plein écran fermé, rien de choisi': ['depart() { this.agrandir(false);', 'depart() {'], 'période choisie : tant que l’appli est ouverte, jamais écrite sur l’appareil': ['choisie = connue(k);', "choisie = connue(k); root.localStorage.setItem('p', k);"],
   'une trace arrive pendant qu’on regarde ailleurs : la carte ne saute pas': ['if (!this.bouge || this.vue !== periode())', 'if (true)'] };
@@ -64,6 +68,8 @@ for (const [n, bon] of Object.entries(essaiCarte(src))) {
   const [a, b] = FAUTES_CARTE[n]; let vue = src.split(a).length === 2; if (vue) try { vue = !essaiCarte(src.replace(a, () => b))[n]; } catch (e) { vue = true; }
   if (!bon || !vue) faux++; console.log((bon ? vue ? 'ok    ' : 'ÉCHEC contre-épreuve non vue : ' : 'ÉCHEC ') + n);
 }
+// écran ordinaire (vieil écran branché au Mac) : le niveau normal, les noms de la carte y resteraient illisibles à moitié taille
+{ const n = C.finesse(1), bon = !n.tileSize && !n.zoomOffset && n.maxNativeZoom === 16 && C.finesse(2).tileSize === 128; console.log((bon ? 'ok    ' : 'ÉCHEC ') + 'écran ordinaire : images SHOM au niveau normal'); if (!bon) faux++; }
 // deux cents longues sorties : l'allègement tient dans un temps court
 const longue = k => [...Array(5000)].map((_, i) => [i, 48 + i / 5e4 + 0.0003 * Math.sin(i / 7 + k), -3 + 0.01 * Math.sin(i / 90 + k)]), L = [...Array(200)].map((_, k) => longue(k)), t0 = Date.now(), n = L.reduce((t, l) => t + C.alleger(l).length, 0), dt = Date.now() - t0;
 console.log((dt < 3000 ? 'ok    ' : 'ÉCHEC ') + '200 sorties de 5 000 points allégées en ' + dt + ' ms, ' + n + ' points gardés'); if (dt >= 3000) faux++;

@@ -858,7 +858,7 @@ function noteCarte(sorties) {
 function placerEnsemble(sorties, note) {
   if (!sorties) return oublierCarte();
   if (!window.L) throw new Error('carte absente');
-  if (!ensemble) ensemble = new CarteSorties.Carte({ carte: makeMap, agrandir: true, barre: () => $('v-log'), periode: openLog, selection: marquerChoisies, ouvrir: id => openTrip(cleSortie(id)), comparer: comparerSorties, geste: 'sa vignette plus bas',
+  if (!ensemble) ensemble = new CarteSorties.Carte({ agrandir: true, barre: () => $('v-log'), periode: openLog, selection: marquerChoisies, ouvrir: id => openTrip(cleSortie(id)), comparer: comparerSorties, geste: 'sa vignette plus bas',
     date: s => dateTxt(s.start) + ' · ' + J.milles(s.distanceNM, 1) + ' M' + (s.auteur ? ' · ' + s.auteur : '') });
   $('log-carte').appendChild(ensemble.el);
   ensemble.montrer(sorties.map(t => ({ id: String(t.id), start: t.start, name: t.name, auteur: t.auteur, distanceNM: t.stats.distanceNM, pts: t.pts })), note);
