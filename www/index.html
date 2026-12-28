@@ -761,6 +761,7 @@ async function bordEnvoi() {
   $('bord-envoi-p').textContent = sansReponse && e !== 'accord' ? (e === 'envoyee' ? 'Relevés du B&G envoyés au carnet de Jérémie. ' : '') + 'Une question t’attend dans le Journal : sans réponse, les prochaines sorties restent sur l’iPhone.'
     : e === 'envoyee' ? 'Relevés du B&G envoyés au carnet de Jérémie : rien d’autre à faire. Claude les compare au simulateur.'
     : e === 'attente' ? 'Relevés du B&G gardés sur l’iPhone : ils partiront tout seuls dès qu’il aura internet (en quittant le Wi-Fi du Vulcan). Si l’appli a été fermée, la rouvrir une fois revenu à terre.'
+    : e === 'sautee' ? 'Relevés du B&G gardés sur l’iPhone : ils ne sont pas encore partis. Nouvel essai à la prochaine ouverture de l’appli.'
     : e === 'accord' ? 'Relevés du B&G gardés sur l’iPhone : ils attendent ta réponse à la question du Journal.'
     : e === 'refus' ? 'Sortie gardée sur l’iPhone : tu as choisi de ne rien envoyer. Pour changer d’avis, ouvre le Journal.'
     : 'Envoie-la à Jérémie : choisis Messages, WhatsApp ou Mail dans la fenêtre qui s’ouvre.';
@@ -846,7 +847,7 @@ async function openTrip(id) {
    ${t.gaps && t.gaps.length ? `<p class="warn">${t.gaps.length} interruption(s) de la trace, écran verrouillé.</p>` : ''}
    <div class="btns"><button class="btn" id="b-gpx">Exporter en GPX</button><button class="btn" id="b-csv" ${t.ins && t.ins.length ? '' : 'disabled'}>Instruments (CSV)</button></div>
    ${t.sid ? `<p class="note">Enregistrée par ${esc(t.auteur)}. Seul Jérémie peut l’effacer, depuis la console.</p>` : '<div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>'}
-   <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone ?${window.TracesEcran.envoyee(t.id) || etatRel === 'envoyee' ? ' Ce qui est déjà parti reste dans le service privé : seul Jérémie peut l’effacer.' : ''}${window.Accord.donne() && window.TracesEcran.service() && (etatRel === 'attente' || window.TracesEcran.aEnvoyer(t)) ? ' Ce qui n’est pas encore parti ne partira plus.' : ''}</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
+   <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone ?${window.TracesEcran.envoyee(t.id) || etatRel === 'envoyee' ? ' Ce qui est déjà parti reste dans le service privé : seul Jérémie peut l’effacer.' : ''}${window.Accord.donne() && window.TracesEcran.service() && (etatRel === 'attente' || etatRel === 'sautee' || window.TracesEcran.aEnvoyer(t)) ? ' Ce qui n’est pas encore parti ne partira plus.' : ''}</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
    ${t.sid ? '' : `<p class="dbg">${s.points} points gardés sur ${s.raw || '?'} reçus du GPS · ${s.rejected} écartés (imprécis ou sauts)</p>`}`;
   const base = nomFichier(t.name);
   const save = (nom, contenu, type) => {

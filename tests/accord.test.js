@@ -17,12 +17,12 @@ function ouvrir(tel) {
     if (!tel.reseau) throw new Error('réseau');
     if (ch.startsWith('/auth/')) return rep(200, { access_token: 'A', refresh_token: 'R', expires_in: 3600, user: { id: 'u' } });
     if (ch.includes('rpc/est_membre')) return rep(200, tel.membre);
-    if (m !== 'GET') { if (tel.avant) await tel.avant(table); tel.envois.push(table); tel.corps.push([table, JSON.parse(o.body)]); return rep(tel.refus === table ? 403 : 201, {}); }
+    if (m !== 'GET') { if (tel.avant) await tel.avant(table); tel.envois.push(table); tel.corps.push([table, JSON.parse(o.body)]); if (table === 'sorties' && tel.recues) { const id = JSON.parse(o.body).id; if (tel.recues.length >= tel.limite) return rep(400, { code: 'P0001', message: 'limite atteinte : sorties' }); if (!tel.recues.includes(id)) tel.recues.push(id); } return rep(tel.refus === table ? 403 : 201, {}); }
     return rep(200, table === 'taches' ? [{ id: 'te', cle: 'trace-bg/enregistrement', titre: 'Enregistrer', genre: 'mesure', groupe: 'Toute la sortie', statut: 'a_faire', ordre: 1, cree_le: '1' }] : []);
   };
   vm.createContext(c);
   for (const f of ['accord.js', 'carnet.js', 'carnet-ecran.js', 'traces.js', 'traces-ecran.js']) vm.runInContext(fs.readFileSync(path.join(www, f), 'utf8'), c);
-  const DB = { all: async () => tel.trips, get: async id => tel.trips.find(t => t.id === id), distantes: async () => [], oublier: async () => {}, garderDistante: async () => {} };
+  const DB = { all: async () => tel.trips, get: async id => { if (tel.illisible === id) throw new Error('lecture du Journal'); return tel.trips.find(t => t.id === id); }, distantes: async () => [], oublier: async () => {}, garderDistante: async () => {} };
   c.CarnetEcran.start({ config: { url: 'https://x.test', cle: 'k' }, bord: true, bg: () => ({}), tab() {}, visible: () => false, sortie: DB.get });
   c.TracesEcran.start({ service: c.CarnetEcran.service(), pret: c.CarnetEcran.pret(), DB, bord: true, bateau: () => 'b31' });
   c.$ = $; c.sync = async () => { await c.CarnetEcran.synchro(); await c.TracesEcran.synchro(true); await pause(); };
@@ -77,6 +77,19 @@ const seuls = t => t.envois.filter(x => SEULS.includes(x)), combien = (t, x) => 
   t = telephone({ membre: false }); a = ouvrir(t); await pause(); a.finir(sortie(1)); a.noter(); await a.repondre('oui'); await a.suivre(); assert.deepStrictEqual(t.envois, []); assert(/pas encore validé/.test(a.carte())); t.membre = true; await a.sync(); await a.suivre(); assert.deepStrictEqual([...new Set(t.envois)].sort(), ['actions', 'en_mer', 'sorties', 'traces']); dit('téléphone pas encore validé : tout attend, et part à la validation');
   // refus définitif du service : la sortie n'est pas annoncée envoyée
   t = telephone({ refus: 'sorties' }); a = ouvrir(t); await pause(); a.finir(sortie(1)); await a.repondre('oui'); assert.notStrictEqual(a.CarnetEcran.etatSortie(1e6), 'envoyee'); dit('sortie refusée par le service : pas annoncée comme envoyée');
+  assert.strictEqual(a.CarnetEcran.etatSortie(1e6), 'sautee'); assert.deepStrictEqual(Array.from(a.CarnetEcran.sortiesEnFile()), [1e6]);
+  // le service n'accepte que 10 sorties par téléphone et par 24 heures : les suivantes restent dans la file, sans bloquer les notes, et repartent à l'ouverture d'après
+  t = telephone({ recues: [], limite: 10 }); a = ouvrir(t); await pause(); for (let n = 1; n <= 12; n++) a.finir(sortie(n)); a.noter(); await a.repondre('oui');
+  assert.strictEqual(t.recues.length, 10); assert.deepStrictEqual(Array.from(a.CarnetEcran.sortiesEnFile()), [11e6, 12e6]); assert.strictEqual(t.corps.filter(x => x[0] === 'actions' && x[1].note === 'note').length, 1); assert.strictEqual(a.CarnetEcran.etat().hors, false);
+  assert(/^2 sorties ne sont pas encore parties : elles restent sur le téléphone/.test(a.$('c-band').textContent), a.$('c-band').textContent); assert.strictEqual(a.CarnetEcran.etatSortie(12e6), 'sautee'); assert.strictEqual(a.CarnetEcran.etatSortie(10e6), 'envoyee'); dit('12 sorties, 10 acceptées : les 2 autres restent dans la file, la note derrière part, l’écran le dit');
+  const essais = combien(t, 'sorties'); await a.sync(); await a.sync(); assert.strictEqual(combien(t, 'sorties'), essais); dit('pas de nouvel essai tant que l’appli reste ouverte');
+  a = ouvrir(t); await a.sync(); assert.strictEqual(t.recues.length, 10); assert.strictEqual(a.CarnetEcran.sortiesEnFile().length, 2); dit('rouverte trop tôt : encore refusées, toujours gardées');
+  t.limite = 99; a = ouvrir(t); await a.sync(); assert.strictEqual(t.recues.length, 12); assert.strictEqual(a.CarnetEcran.sortiesEnFile().length, 0); assert.strictEqual(a.CarnetEcran.etatSortie(12e6), 'envoyee');
+  for (const n of [11, 12]) assert.strictEqual(t.corps.filter(x => x[0] === 'sorties' && x[1].nom === 'Essai ' + n).pop()[1].ins.length, 2); dit('le lendemain : les 2 dernières partent, relevés complets');
+  // une sortie illisible dans le Journal : elle seule attend, et repart dès qu'elle se relit
+  t = telephone({ illisible: 1e6 }); a = ouvrir(t); await pause(); a.finir(sortie(1)); a.finir(sortie(2)); a.noter(); await a.repondre('oui');
+  assert.strictEqual(combien(t, 'sorties'), 1); assert.strictEqual(a.CarnetEcran.etat().hors, false); assert.strictEqual(t.corps.filter(x => x[0] === 'actions' && x[1].note === 'note').length, 1); assert.deepStrictEqual(Array.from(a.CarnetEcran.sortiesEnFile()), [1e6]); assert(!/Pas de réseau/.test(a.$('c-band').textContent));
+  t.illisible = null; await a.sync(); assert.strictEqual(combien(t, 'sorties'), 2); assert.strictEqual(a.CarnetEcran.sortiesEnFile().length, 0); dit('sortie illisible dans le Journal : sautée seule, puis envoyée quand elle se relit');
   // stockage plein : un « non » tient quand même, et n'est jamais remplacé par l'ancien « oui »
   t = telephone(); a = ouvrir(t); await pause(); a.Accord.choisir('oui'); t.plein = true; a.Accord.choisir('non'); assert.strictEqual(a.Accord.donne(), false); assert.strictEqual(ouvrir(t).Accord.donne(), false); dit('téléphone plein : un arrêt reste un arrêt');
   for (const v of ['oui', '{"choix":"oui"}', '{"version":1,"choix":"oui"}', '{"version":2,"choix":"peut-être"}', '{']) { t = telephone({ ls: { 'accord-envoi': v } }); assert.strictEqual(ouvrir(t).Accord.donne(), false, v); } dit('réponse illisible ou d’une autre version : pas d’accord');

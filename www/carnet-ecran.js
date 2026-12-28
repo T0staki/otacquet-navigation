@@ -33,6 +33,8 @@
   const garderBrouillons = () => LS.set('carnet-brouillons', JSON.stringify(brouillons));
   // relevés d'une sortie : ils n'attendent pas seulement le réseau, mais aussi l'accord donné dans le Journal (accord.js)
   const retenue = op => !!op.sortie && !root.Accord.donne();
+  // sorties sautées, gardées dans la file : « refusee » par le service (10 sorties reçues par téléphone et par 24 heures), réessayée à la prochaine ouverture ; « illisible » dans le Journal, réessayée au passage suivant
+  const sautees = new Map(), aPartir = op => !retenue(op) && !sautees.has(op.id);
   const fileVue = () => file.map(op => retenue(op) ? Object.assign({}, op, { retenue: true }) : op);
   const brouillon = id => brouillons[id] || (brouillons[id] = { note: '', photos: [] });
 
@@ -42,13 +44,17 @@
     try {
       attente = !(await S.estMembre());
       if (attente) { hors = false; return; }
+      for (const [id, v] of sautees) if (v === 'illisible') sautees.delete(id);
       let op;
-      while ((op = file.find(x => !retenue(x)))) {   // une sortie sans accord ne bloque pas les notes et les photos derrière elle
-        let parti = false;
-        try { const plein = C.completer(op, op.sortie && !op.sortie.ins ? await ctx.sortie(op.tripId) : null); if (plein) { await S.envoyer(plein, pid => PDB.get(pid)); parti = true; } }
+      while ((op = file.find(aPartir))) {   // une sortie sans accord ou sautée ne bloque pas ce qui est derrière elle
+        let parti = false, trip = null;
+        if (op.sortie && !op.sortie.ins) try { trip = await ctx.sortie(op.tripId); } catch (e) { sautees.set(op.id, 'illisible'); continue; }
+        try { const plein = C.completer(op, trip); if (plein) { await S.envoyer(plein, pid => PDB.get(pid)); parti = true; } }
         catch (e) {
           if (e.accord) continue;   // accord retiré pendant l'envoi : la sortie reste dans la file
-          if (!e.definitif) throw e; erreurs.push(e.message);
+          if (!e.definitif) throw e;
+          if (op.sortie) { sautees.set(op.id, 'refusee'); continue; }   // rien ne se perd : la sortie reste dans la file
+          erreurs.push(e.message);
           // note de bord refusée (limite du service après une réinstallation, par exemple) : son texte revient dans le brouillon
           if (op.action && op.action.genre === 'note' && !op.tache && op.action.note) LS.set('note-brouillon', [LS.get('note-brouillon'), op.action.note].filter(Boolean).join('\n\n'));
         }
@@ -70,11 +76,11 @@
     ouverte = null;
     const jour = d.le && new Date(d.le).toDateString() === new Date().toDateString();
     $('c-sub').textContent = n + ' à faire' + (!d.le ? '' : jour && !hors ? ' · à jour à ' + hm(d.le) : jour ? ' · liste de ' + hm(d.le) : ' · liste du ' + new Date(d.le).toLocaleDateString('fr-FR') + ' à ' + hm(d.le));
-    const band = $('c-band'), k = file.filter(op => !retenue(op)).length;
-    band.hidden = !(hors || attente || k || erreurs.length || sansReponse);
+    const band = $('c-band'), k = file.filter(aPartir).length, gardees = root.Accord.donne() ? file.filter(op => sautees.has(op.id)).length : 0;
+    band.hidden = !(hors || attente || k || erreurs.length || sansReponse || gardees);
     band.textContent = attente ? 'En attente de validation de ce téléphone. Ce qui est fait reste gardé ici, et partira au carnet dès la validation.' : erreurs.length ? 'Un envoi a été refusé par le carnet (' + erreurs[erreurs.length - 1] + ') : refais-le, ou préviens Jérémie.'
       : hors ? 'Pas de réseau.' + (k ? ' ' + k + (k > 1 ? ' changements gardés' : ' changement gardé') + ' sur le téléphone, envoyé' + (k > 1 ? 's' : '') + ' au carnet dès le retour du réseau.' : ' Liste gardée sur le téléphone.')
-      : k ? 'Envoi au carnet…' : 'Les relevés de ' + (sansReponse > 1 ? sansReponse + ' sorties' : 'ta sortie') + ' attendent ta réponse à la question du Journal.';
+      : k ? 'Envoi au carnet…' : gardees ? (gardees > 1 ? gardees + ' sorties ne sont pas encore parties : elles restent' : 'Une sortie n’est pas encore partie : elle reste') + ' sur le téléphone. Nouvel essai à la prochaine ouverture de l’appli.' : 'Les relevés de ' + (sansReponse > 1 ? sansReponse + ' sorties' : 'ta sortie') + ' attendent ta réponse à la question du Journal.';
     $('c-filtres').innerHTML = C.filtres(d).map(f => '<button class="c-chip" data-filtre="' + esc(f) + '" aria-pressed="' + (f === filtre) + '">' + esc(f) + '</button>').join('');
     const g = C.grouper(d, fileVue(), filtre);
     $('c-liste').innerHTML = g.length ? g.filter(gr => !(ctx.bord && gr.reserve)).map(gr => '<div class="c-grp">' + esc(gr.nom) + '</div>' + (gr.reserve ? '<p class="c-res">Retirées après tri : Bord ne les montre pas. À faire toi-même à bord, ou à remettre dans le carnet.</p>' : '') + gr.items.map(({ t, e }) =>
@@ -262,10 +268,10 @@
   }
   // sortie supprimée du téléphone avant d'être partie : ses relevés ne partent plus
   function sortieSupprimee(id) { file = file.filter(op => !(op.sortie && op.tripId === id)); garderFile(); dessiner(); }
-  // où en est l'envoi d'une sortie du journal : « attente » (réseau ou validation), « accord » (question du Journal sans réponse), « refus », « envoyee », ou null (pas de relevés du B&G)
+  // où en est l'envoi d'une sortie du journal : « attente » (réseau ou validation), « sautee » (refusée ou illisible, gardée ici), « accord » (question du Journal sans réponse), « refus », « envoyee », ou null (pas de relevés du B&G)
   function etatSortie(id) {
     const op = file.find(x => x.sortie && x.tripId === id);
-    return op ? (!retenue(op) ? 'attente' : root.Accord.choix() ? 'refus' : 'accord') : envoyees.includes(id) ? 'envoyee' : null;
+    return op ? (!retenue(op) ? (sautees.has(op.id) ? 'sautee' : 'attente') : root.Accord.choix() ? 'refus' : 'accord') : envoyees.includes(id) ? 'envoyee' : null;
   }
   const sortiesEnFile = () => file.filter(op => op.sortie).map(op => op.tripId);
   root.CarnetEcran = { service: () => S, pret: () => pret, start, ouvrirNote, dessiner, synchro, ajouterSortie, etatSortie, sortieSupprimee, sortiesEnFile, etat: () => ({ d, file, hors, brouillons }) };
