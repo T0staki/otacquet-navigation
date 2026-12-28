@@ -114,22 +114,23 @@
      - une sortie compte à partir de 0,1 mille : un essai à quai reste dans la liste, pas dans le bilan ;
      - deux téléphones à bord en même temps font une seule sortie, la plus longue en milles, s'ils se recouvrent sur plus de la moitié du plus court ;
        deux enregistrements d'un même téléphone ne sont jamais fusionnés ;
-     - sans temps en mouvement (il n'est que dans la trace), la durée totale, et « enDuree » dit combien de sorties sont dans ce cas.
+     - milles au centième, comme au service : le même bilan des deux côtés ;
+     - sans temps en mouvement (il n'est que dans la trace ; 0 en est un), la durée totale, et « enDuree » dit combien de sorties sont dans ce cas.
      l : [{ start, end (ms), distanceNM, movingS, durationS, appareil }], toutes du même bateau ; o.min : autre seuil en milles. */
   const MIN_NM = 0.1;
   function season(l, o) {
-    const min = o && o.min != null ? o.min : MIN_NM, n = x => x != null && isFinite(+x) ? +x : 0;
+    const min = o && o.min != null ? o.min : MIN_NM, su = x => x != null && isFinite(+x), n = x => su(x) ? +x : 0, milles = t => Math.round(n(t.distanceNM) * 100) / 100;
     const fin = t => Math.max(n(t.end), t.start + n(t.durationS) * 1000);
     const memes = (a, b) => a.appareil !== b.appareil && Math.min(fin(a), fin(b)) - Math.max(a.start, b.start) > Math.min(fin(a) - a.start, fin(b) - b.start) / 2;
     const gardees = [];
-    for (const t of (l || []).filter(t => n(t.distanceNM) >= min).sort((a, b) => n(b.distanceNM) - n(a.distanceNM) || a.start - b.start)) if (!gardees.some(g => memes(g, t))) gardees.push(t);
+    for (const t of (l || []).filter(t => milles(t) >= min).sort((a, b) => milles(b) - milles(a) || a.start - b.start)) if (!gardees.some(g => memes(g, t))) gardees.push(t);
     const m = {}; let nm = 0, s = 0, enDuree = 0;
     for (const t of gardees) {
-      const d = new Date(t.start), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), nmi = n(t.distanceNM);
+      const d = new Date(t.start), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), nmi = milles(t);
       m[k] = (m[k] || 0) + nmi; nm += nmi;
-      if (n(t.movingS) > 0) s += n(t.movingS); else if (nmi > 0) { s += n(t.durationS); enDuree++; }
+      if (su(t.movingS)) s += +t.movingS; else { s += n(t.durationS); enDuree++; }
     }
-    return { months: m, totalNM: nm, trips: gardees.length, movingS: s, longestNM: gardees.length ? n(gardees[0].distanceNM) : 0, enDuree, gardees };
+    return { months: m, totalNM: nm, trips: gardees.length, movingS: s, longestNM: gardees.length ? milles(gardees[0]) : 0, enDuree, gardees };
   }
 
   const api = { Trace, season, distM, bearing, NM, MS_TO_KN, OPT };

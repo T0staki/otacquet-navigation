@@ -92,6 +92,10 @@
       .filter(c => c.lignes.length > 1).sort((x, y) => x.twa[0] - y.twa[0] || x.tws[0] - y.tws[0]);
   }
 
+  /* L'iPhone donne l'heure du GPS avec des fractions de milliseconde ; le service la reçoit coupée à la milliseconde (toISOString). Deux heures de départ ne
+     se comparent donc qu'à travers cette fonction, des deux côtés : sinon un téléphone ne reconnaît pas ses propres sorties (28/12/2026). */
+  const ms = t => Math.trunc(typeof t === 'string' ? Date.parse(t) : t);
+
   /* Service en ligne : une trace envoyée, une trace reçue. Les positions vont dans leur propre table, jamais dans les relevés du B&G. */
   function versService(t, o) {
     const s = t.stats || {};
@@ -101,7 +105,7 @@
   function duService(l) {
     const n = x => isFinite(+x) ? +x : 0, st = l.stats || {};   // nombres seulement : rien d'autre ne peut entrer dans l'affichage
     return { id: 'd:' + l.id, sid: l.id, appareil: l.appareil, auteur: l.auteur, bateau: l.bateau, name: l.nom, start: Date.parse(l.debut), end: Date.parse(l.fin),
-      stats: { distanceNM: n(st.distanceNM), durationS: n(st.durationS), movingS: n(st.movingS), avgKn: n(st.avgKn), peakKn: n(st.peakKn) },
+      stats: { distanceNM: n(st.distanceNM), durationS: n(st.durationS), movingS: st.movingS == null ? null : n(st.movingS), avgKn: n(st.avgKn), peakKn: n(st.peakKn) },
       pts: (l.pts || []).filter(p => Array.isArray(p) && isFinite(p[0]) && Math.abs(p[1]) <= 90 && Math.abs(p[2]) <= 180).map(p => [+p[0], +p[1], +p[2], p[3] == null ? null : +p[3]]) };
   }
   // sortie du carnet dont la trace n'est pas là : ses mesures d'ensemble, sans positions ; ses relevés se lisent à la première ouverture
@@ -111,6 +115,6 @@
       stats: { distanceNM: n(l.distance_nm), durationS: n(l.duree_s), movingS: null, avgKn: null, peakKn: null }, pts: [] };
   }
 
-  const api = { COULEURS, MAX, CLASSES, classe, colonne, aDesReleves, mesuresA, positionA, vitesseGps, instantPres, troncons, minutes, memesConditions, versService, duService, duCarnet, distM };
+  const api = { COULEURS, MAX, CLASSES, classe, colonne, aDesReleves, mesuresA, positionA, vitesseGps, instantPres, troncons, minutes, memesConditions, ms, versService, duService, duCarnet, distM };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Traces = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -9,7 +9,7 @@ for (const f of ['accord.js', 'traces.js', 'traces-ecran.js']) vm.runInContext(f
 const service = { session: { uid: 'u' }, estMembre: () => membre(), jeton: async () => 'j',
   lecture: async ch => { const m = /^traces\?id=eq\.([^&]+)/.exec(ch); return m ? table.filter(x => x.id === m[1]) : table; },
   appel: async (ch, o) => { envois.push(o.method); if (o.method === 'POST') { const l = JSON.parse(o.body); table.push(Object.assign(l, { id: 'n' + table.length, appareil: 'u' })); } return { ok: true, status: 201 }; } };
-const DB = { all: async () => trips, distantes: async () => [...recues.values()], oublier: async id => { recues.delete(id); }, garderDistante: async t => { recues.set(t.id, t); } };
+const DB = { all: async () => trips, distantes: async () => [...recues.values()], oublier: async id => { recues.delete(id); }, garderDistante: async t => { recues.set(t.id, t); }, completerDistante: async t => { if (recues.has(t.id)) recues.set(t.id, t); } };
 const choisir = v => { c.Accord.choisir(v); c.TracesEcran.synchro(true); };
 const sortie = t => ({ id: t, name: 'x', start: t, end: t + 60000, stats: {}, pts: [[t, 48, -3, 5], [t + 60000, 48.01, -3, 5]] }), pause = () => new Promise(r => setTimeout(r, 20));
 (async () => {

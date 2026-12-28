@@ -533,7 +533,7 @@ const DB = (() => {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   })); };
   const ici = base('otacquet-journal', d => { d.createObjectStore('trips', { keyPath: 'id' }); d.createObjectStore('live'); }), autres = base('otacquet-traces-recues', d => d.createObjectStore('distantes', { keyPath: 'id' }));
-  const tx = async (store, mode, fn) => { const d = await (store === 'distantes' ? autres : ici)(); return new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
+  const tx = async (store, mode, fn) => { const d = await (store === 'distantes' ? autres : ici)(); return new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = () => rej(t.error); }); };
   return {
     put: trip => tx('trips', 'readwrite', s => s.put(trip)),
     del: id => tx('trips', 'readwrite', s => s.delete(id)),
@@ -543,6 +543,8 @@ const DB = (() => {
     getLive: () => tx('live', 'readonly', s => s.get('current')),
     distantes: () => tx('distantes', 'readonly', s => s.getAll()),
     distante: id => tx('distantes', 'readonly', s => s.get(id)),
+    // relevés lus pendant qu'elle est ouverte : écrits seulement si elle est encore gardée (trace arrivée, téléphone retiré entre-temps)
+    completerDistante: t => tx('distantes', 'readwrite', s => { const q = s.get(t.id); q.onsuccess = () => { if (q.result) s.put(t); }; }),
     garderDistante: t => tx('distantes', 'readwrite', s => s.put(t)),
     oublier: id => tx('distantes', 'readwrite', s => s.delete(id))
   };
@@ -777,10 +779,11 @@ async function openLog() {
   const TE = window.TracesEcran, distantes = (await DB.distantes()).sort((x, y) => y.start - x.start);
   // O'Tacquet : toutes les sorties du bateau, tous téléphones réunis, et leur bilan. Bord : les siennes, tous bateaux, essais à quai compris, comme avant
   const yr = new Date().getFullYear(), del = t => new Date(t.start).getFullYear() === yr, bat = window.BateauEcran.bateau();
-  const V = TE.duBateau(trips, BORD ? [] : distantes, bat), S = J.season((BORD ? V.bateau.concat(V.autres) : V.bateau).filter(del), BORD ? { min: 0 } : null);
-  // une sortie supprimée d'ici mais encore au service compte dans la console, pas ici : le bilan le dit
-  const manque = BORD ? 0 : J.season(V.bateau.concat(V.supprimees).filter(del)).gardees.filter(x => x.supprimee).length;
-  const months = []; const now = new Date(); for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push([d, S.months[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')] || 0]); }
+  const V = TE.duBateau(trips, BORD ? [] : distantes, bat), regle = BORD ? { min: 0 } : null, comptees = BORD ? V.bateau.concat(V.autres) : V.bateau, S = J.season(comptees.filter(del), regle);
+  const parMois = J.season(comptees, regle).months;   // les six derniers mois : en janvier, ceux de l'année d'avant aussi
+  // une sortie supprimée d'ici mais encore au service compte dans la console, pas ici : le bilan le dit, sauf si un autre téléphone l'a aussi enregistrée
+  const manque = BORD ? 0 : V.supprimees.filter(del).filter(x => J.season(V.bateau.filter(del).concat(x)).trips > S.trips).length;
+  const months = []; const now = new Date(); for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push([d, parMois[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')] || 0]); }
   const mx = Math.max(1, ...months.map(m => m[1]));
   let h = `<div class="card"><div class="label">Saison ${yr}</div>
     <div class="big3"><div><b>${fr(S.totalNM, S.totalNM < 100 ? 1 : 0)}</b><span>milles</span></div><div><b>${S.trips}</b><span>sorties</span></div><div><b>${durLong(S.movingS)}</b><span>en mouvement</span></div></div>
@@ -827,8 +830,9 @@ const cleSortie = id => /^[ds]:/.test(id) ? id : +id, sortieDe = id => /^[ds]:/.
 async function completer(t) {
   const lus = await window.TracesEcran.releves(t); if (!affichees.includes(t)) return;
   if (lus) { montrerTraces(true); if (affichees[0] === t && $('b-csv')) $('b-csv').disabled = false; }
-  else if (affichees[0] === t && !aTrace(t) && !(t.ins && t.ins.length)) $('trip-vue').innerHTML = `<p class="note">${t.sid ? 'Relevés pas encore lus sur ce téléphone : rouvre cette sortie avec du réseau, ils y resteront ensuite.' : 'Sortie sans trace ni relevés du B&amp;G.'}</p>`;
+  else if (rienAMontrer(t)) $('trip-vue').innerHTML = `<p class="note">${t.sid ? 'Relevés pas encore lus sur ce téléphone : rouvre cette sortie avec du réseau, ils y resteront ensuite.' : 'Sortie sans trace ni relevés du B&amp;G.'}</p>`;
 }
+const rienAMontrer = t => affichees[0] === t && !aTrace(t) && !(t.ins && t.ins.length);
 const aTrace = t => !!t.pts && t.pts.length > 1;
 function montrerTraces(garder) { $('trip-carte').hidden = !affichees.some(aTrace); if (map2) map2.invalidateSize(); if (vue) vue.montrer(affichees, garder); $('trip').hidden = affichees.length > 1; }
 async function choisirComparee() {
@@ -848,7 +852,7 @@ async function openTrip(id) {
   tab('trip');
   if (!map2 && window.L) { map2 = makeMap('map2'); vue = new TracesVue.Vue({ carte: map2, panneau: $('trip-vue'), ajouter: choisirComparee, retirer: x => { affichees = affichees.filter(a => a !== x); if (affichees.length === 1) openTrip(affichees[0].id); else montrerTraces(true); } }); }
   const etatRel = window.CarnetEcran ? window.CarnetEcran.etatSortie(t.id) : null;
-  affichees = [t]; montrerTraces(false); $('v-trip').querySelector('.scroll').scrollTop = 0; completer(t);
+  affichees = [t]; montrerTraces(false); if (rienAMontrer(t)) $('trip-vue').innerHTML = '<p class="note">Lecture des relevés…</p>'; $('v-trip').querySelector('.scroll').scrollTop = 0; completer(t);
   $('trip-date').textContent = dateTxt(t.start);
   const s = t.stats, nds = v => v == null ? '–' : fr(v, 1) + ' <small>nds</small>';
   $('trip').innerHTML = `<div style="font-size:20px;font-weight:600">${esc(t.name)}</div>
@@ -863,7 +867,7 @@ async function openTrip(id) {
    ${t.gaps && t.gaps.length ? `<p class="warn">${t.gaps.length} interruption(s) de la trace, écran verrouillé.</p>` : ''}
    <div class="btns"><button class="btn" id="b-gpx" ${aTrace(t) ? '' : 'disabled'}>Exporter en GPX</button><button class="btn" id="b-csv" ${t.ins && t.ins.length ? '' : 'disabled'}>Instruments (CSV)</button></div>
    ${t.sid && !aTrace(t) ? '<p class="note">Pas de trace reçue pour cette sortie : la carte apparaîtra ici si elle arrive.</p>' : ''}
-   ${t.sid ? `<p class="note">Enregistrée par ${esc(t.auteur)}. Seul Jérémie peut l’effacer, depuis la console.</p>` : '<div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>'}
+   ${t.sid ? `<p class="note">Enregistrée par ${esc(t.auteur)}. ${aTrace(t) ? 'Seul Jérémie peut l’effacer, depuis la console.' : 'Pour la faire effacer, demande à Jérémie.'}</p>` : '<div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>'}
    <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone ?${window.TracesEcran.envoyee(t.id) || etatRel === 'envoyee' ? ' Ce qui est déjà parti reste dans le service privé : seul Jérémie peut l’effacer.' : ''}${window.Accord.donne() && window.TracesEcran.service() && (etatRel === 'attente' || etatRel === 'sautee' || window.TracesEcran.aEnvoyer(t)) ? ' Ce qui n’est pas encore parti ne partira plus.' : ''}</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
    ${t.sid ? '' : `<p class="dbg">${s.points} points gardés sur ${s.raw || '?'} reçus du GPS · ${s.rejected} écartés (imprécis ou sauts)</p>`}`;
   const base = nomFichier(t.name);

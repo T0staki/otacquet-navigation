@@ -9,9 +9,11 @@
   const liste = k => { try { const l = JSON.parse(LS.get(k) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
   let o = null, S = null, occupe = false, encore = false, recu = 0; const refusees = new Set();
 
-  const envoyees = () => liste('traces-envoyees'), supprimees = () => liste('traces-supprimees');
+  const ms = t => root.Traces.ms(t);   // toute comparaison d'heures de départ passe par là
+  const envoyees = () => liste('traces-envoyees'), supprimees = () => liste('traces-supprimees').map(ms);
+  const connus = () => { try { return JSON.parse(LS.get('sorties-bateau') || '{}') || {}; } catch (e) { return {}; } };   // bateau de ses propres sorties, d'après le service
   const noter = (k, l) => LS.set(k, JSON.stringify(l));
-  const sienne = x => x.appareil === uid() && supprimees().includes(Date.parse(x.debut));
+  const sienne = x => x.appareil === uid() && supprimees().includes(ms(x.debut));
   const uid = () => S && S.session && S.session.uid;
   const aEnvoyer = t => !envoyees().includes(t.id) && !!t.pts && t.pts.length >= 2;
   const verifier = r => { if (!r.ok) throw Object.assign(new Error('service (' + r.status + ')'), { code: r.status }); return r; };
@@ -26,18 +28,18 @@
       noter('traces-envoyees', envoyees().concat([t.id]));
     }
   }
-  const cle = x => x.appareil + ' ' + (x.start != null ? x.start : Date.parse(x.debut));
+  const cle = x => x.appareil + ' ' + ms(x.start != null ? x.start : x.debut);
   async function recevoir() {
     const bat = o.bateau(), b = encodeURIComponent(bat), du = o.bord ? '&bateau=eq.' + b : '&or=(bateau.eq.' + b + ',appareil.eq.' + encodeURIComponent(uid()) + ')';   // les siennes, quel que soit le bateau : pour savoir où ranger une ancienne sortie sans bateau noté
     const traces = await S.lecture('traces?select=id,appareil,debut,fin,bateau,stats&order=debut.desc&limit=1000' + du);
     const sorties = o.bord ? [] : await S.lecture('sorties?select=id,appareil,auteur,bateau,nom,debut,fin,distance_nm,duree_s,ris,genois&order=debut.desc&limit=1000' + du);
-    const gardees = await o.DB.distantes(), ici = new Set((await o.DB.all()).map(t => t.start)), aPrendre = x => x.bateau === bat && !ici.has(Date.parse(x.debut)) && !sienne(x);
+    const gardees = await o.DB.distantes(), ici = new Set((await o.DB.all()).map(t => ms(t.start))), aPrendre = x => x.bateau === bat && !ici.has(ms(x.debut)) && !sienne(x);
     const voulues = traces.filter(aPrendre), avecTrace = new Set(gardees.filter(g => voulues.some(x => 'd:' + x.id === g.id)).map(cle)), sans = sorties.filter(x => aPrendre(x) && !avecTrace.has(cle(x)));
     for (const g of gardees) if (!voulues.some(x => 'd:' + x.id === g.id) && !sans.some(x => 's:' + x.id === g.id)) await o.DB.oublier(g.id);
     if (!o.bord) {
-      const bats = {}; for (const x of traces.concat(sorties)) if (x.appareil === uid()) bats[Date.parse(x.debut)] = x.bateau;
+      const bats = connus(); for (const x of traces.concat(sorties)) if (x.appareil === uid()) bats[ms(x.debut)] = x.bateau;   // complétée, jamais remplacée : une sortie effacée du service garde son bateau ici
       noter('sorties-bateau', bats);
-      const sup = {}; for (const x of sorties.map(root.Traces.duCarnet).concat(traces.map(root.Traces.duService))) if (x.bateau === bat && x.appareil === uid() && supprimees().includes(x.start) && !ici.has(x.start)) sup[x.start] = { start: x.start, end: x.end, distanceNM: x.stats.distanceNM, durationS: x.stats.durationS, movingS: x.stats.movingS };
+      const sup = {}; for (const x of sorties.map(root.Traces.duCarnet).concat(traces.map(root.Traces.duService))) if (x.bateau === bat && x.appareil === uid() && supprimees().includes(ms(x.start)) && !ici.has(ms(x.start))) sup[ms(x.start)] = { start: x.start, end: x.end, distanceNM: x.stats.distanceNM, durationS: x.stats.durationS, movingS: x.stats.movingS };
       noter('traces-supprimees-service', Object.values(sup));
     }
     // la liste d'abord, les traces ensuite : une sortie reste lisible pendant que la sienne arrive
@@ -74,7 +76,7 @@
     if (!S || !t.sid || (t.ins && t.ins.length)) return false;
     try {
       const l = await S.lecture('sorties?select=ins_keys,ins,ris,genois&debut=eq.' + encodeURIComponent(new Date(t.start).toISOString()) + '&appareil=eq.' + encodeURIComponent(t.appareil) + '&limit=1'); if (!l[0]) return false;
-      t.insKeys = l[0].ins_keys; t.ins = l[0].ins; t.voilure = { ris: l[0].ris, genois: l[0].genois }; await o.DB.garderDistante(t); return true;
+      t.insKeys = l[0].ins_keys; t.ins = l[0].ins; t.voilure = { ris: l[0].ris, genois: l[0].genois }; await o.DB.completerDistante(t); return true;
     } catch (e) { return false; }
   }
   function start(x) {
@@ -86,8 +88,8 @@
   /* Journal d'O'Tacquet : les sorties du téléphone et celles reçues, en une liste, la plus récente en premier. « bilan » : celles du bateau, au format de season().
      Une sortie du téléphone sans bateau noté prend celui du service, sinon celui du profil (comme à l'envoi). Celles faites sur un autre bateau sont à part, hors du bilan. */
   function duBateau(trips, distantes, bat) {
-    const connus = (() => { try { return JSON.parse(LS.get('sorties-bateau') || '{}') || {}; } catch (e) { return {}; } })(), moi = uid() || 'ici', recent = (x, y) => y.start - x.start;
-    const l = trips.map(t => ({ t, bateau: t.bateau || connus[t.start] || bat, appareil: moi })).concat(distantes.filter(t => t.bateau === bat).map(t => ({ t, bateau: bat, appareil: t.appareil })))
+    const bats = connus(), moi = uid() || 'ici', recent = (x, y) => y.start - x.start;
+    const l = trips.map(t => ({ t, bateau: t.bateau || bats[ms(t.start)] || bat, appareil: moi })).concat(distantes.filter(t => t.bateau === bat).map(t => ({ t, bateau: bat, appareil: t.appareil })))
       .map(x => Object.assign(x, { start: x.t.start, end: x.t.end, distanceNM: x.t.stats.distanceNM, durationS: x.t.stats.durationS, movingS: x.t.stats.movingS })).sort(recent);
     return { bateau: l.filter(x => x.bateau === bat), autres: l.filter(x => x.bateau !== bat), supprimees: S ? liste('traces-supprimees-service').map(x => Object.assign({ supprimee: true, appareil: moi }, x)) : [] };
   }
