@@ -603,7 +603,7 @@ function setState(st) {
    Dans l'appli, les relevés se font à l'arrivée de chaque paquet du module natif, à sa date : écran verrouillé, ils ne tombent plus à un toutes les 3 à 10 s.
    L'écran Réglages ne lit que le NMEA 0183 (objet bord). */
 const bord = window.Nmea ? new window.Nmea.Bord() : null, vulcan = window.Gofree ? new window.Gofree.Vulcan() : null; let ins = [], insLast = 0, bgState = '';
-const INS_KEYS = ['stw', 'tws', 'twa', 'twd', 'aws', 'awa', 'heading', 'xdr_heel', 'xdr_trim', 'depth', 'sog', 'cog', 'waterTemp', 'rudder', 'turn_rate', 'pilot', 'pilot_wind'];
+const INS_KEYS = ['stw', 'tws', 'twa', 'twd', 'aws', 'awa', 'heading', 'xdr_heel', 'xdr_trim', 'depth', 'sog', 'cog', 'rudder', 'turn_rate', 'pilot', 'pilot_wind'];
 const vulcanVivant = now => !!vulcan && Object.keys(vulcan.now(1500, now)).length > 0;
 function mesuresBord(now) { return Object.assign({}, bord ? bord.now(5000, now) : {}, vulcan ? vulcan.now(2000, now) : {}); }
 function sampleIns(now) {
@@ -813,7 +813,7 @@ $('t-bat').onclick = () => { tab('bat'); window.BateauEcran.dessiner(); };
   try {
     const lv = await DB.getLive();
     if (lv && lv.pts && lv.pts.length) {
-      tr = J.Trace.fromPoints([]); tr.pts = lv.pts; rec = { id: lv.id, start: lv.start, state: 'pause' }; gaps = lv.gaps || []; ins = lv.ins || [];
+      tr = J.Trace.fromPoints([]); tr.pts = lv.pts; rec = { id: lv.id, start: lv.start, state: 'pause' }; gaps = lv.gaps || []; ins = (lv.ins || []).map(r => r.length === INS_KEYS.length + 2 ? r.filter((x, i) => i !== 13) : r);   // enregistrement commencé avant le 28/12/2026 : colonne de la température de l'eau retirée
       if (line) line.setLatLngs(lv.pts.map(p => [p.lat, p.lon]));
       const w = $('lock-warn'); w.hidden = false; w.textContent = 'Enregistrement interrompu retrouvé (' + fr(tr.stats().distanceNM, 2) + ' M depuis ' + hm(lv.start) + ') : reprends-le ou termine-le.';
       setState('pause'); clearInterval(tick); tick = setInterval(() => { show(); showIns(); if (!NATIVE) sampleIns(Date.now()); alerteBG(Date.now()); suiviMer(); suiviVerrou(); }, 500); clearInterval(rec.saver); rec.saver = setInterval(saveLive, 15000); show();

@@ -8,7 +8,7 @@
 (function (root) {
   const GROUPES = ['À quai, avant de partir', 'Au près', 'Génois enroulé', 'Toute la sortie'];
   const GENRES = { photo: 'Photo à faire', mesure: 'Mesure à faire', verifier: 'À vérifier', idee: 'Idée ou remarque' };
-  const MESURES = ['tws', 'twa', 'twd', 'aws', 'awa', 'stw', 'sog', 'heading', 'xdr_heel', 'xdr_trim', 'depth', 'waterTemp'];   // jamais lat, lon
+  const MESURES = ['tws', 'twa', 'twd', 'aws', 'awa', 'stw', 'sog', 'heading', 'xdr_heel', 'xdr_trim', 'depth'];   // jamais lat, lon
   // le nom vient du profil de l'utilisateur (bateau-ecran.js)
   const auteur = (bord, nom) => (nom || 'Équipier') + (bord ? ' (Bord)' : " (O'Tacquet)");
   const CLE_SORTIE = 'trace-bg/enregistrement';   // tâche « Enregistrer la sortie » : elle se coche à l'arrivée de la sortie, jamais à la main

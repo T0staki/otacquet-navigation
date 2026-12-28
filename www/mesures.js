@@ -31,7 +31,6 @@
     { k: 'sogbg', nom: 'SOG du B&G', src: 'bg', leg: "Vitesse fond donnée par le GPS du B&G.", val: d => nds(b(d.v, 'sog'), 1) },
     { k: 'cogbg', nom: 'COG du B&G', src: 'bg', leg: "Route fond donnée par le GPS du B&G.", val: d => b(d.v, 'cog') != null ? cap(d.v.cog) : '–' },
     { k: 'trim', nom: 'Assiette', src: 'bg', leg: "Inclinaison du bateau dans le sens de la longueur, mesurée par le B&G. À quai elle indique +6,3° : étalonnage à faire sur le Vulcan.", val: d => b(d.v, 'xdr_trim') != null ? fr(d.v.xdr_trim, 1).replace(/^(?!-)/, '+') + '°' : '–' },
-    { k: 'wtemp', nom: 'Température de l’eau', src: 'bg', leg: "Température de l'eau mesurée par la sonde du B&G. À quai elle indiquait 37,1 °C : étalonnage à faire.", val: d => b(d.v, 'waterTemp') != null ? u(fr(d.v.waterTemp, 1), '°C') : '–' },
     { k: 'atemp', nom: 'Température de l’air', src: 'bg', leg: "Température de l'air transmise par le B&G.", val: d => b(d.v, 'xdr_airtemp') != null ? u(fr(d.v.xdr_airtemp, 1), '°C') : '–' },
     { k: 'baro', nom: 'Pression', src: 'bg', leg: "Pression atmosphérique transmise par le B&G, en hectopascals : sa baisse rapide annonce du vent.", val: d => { const p = b(d.v, 'xdr_baro'); return p == null ? '–' : u(String(Math.round(p < 2 ? p * 1000 : p > 2000 ? p / 100 : p)), 'hPa'); } },
     { k: 'logtrip', nom: 'Loch journalier', src: 'bg', leg: "Distance parcourue sur l'eau depuis la remise à zéro du loch journalier du B&G, en milles.", val: d => b(d.v, 'logTrip') != null ? u(fr(d.v.logTrip, 1), 'M') : '–' }
