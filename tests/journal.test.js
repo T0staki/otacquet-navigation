@@ -70,7 +70,7 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
   };
   for (const n of Object.keys(essais)) {
     const [a, b] = fautes[n], la = CODE.split(a).length === 2;
-    ok(await essais[n](CODE), 'Bord : ' + n); ok(la && !(await essais[n](CODE.replace(a, () => b)).catch(() => false)), 'contre-épreuve ' + (la ? 'vue' : 'introuvable') + ' : ' + n);
+    ok(await essais[n](CODE), 'Bord : ' + n); ok(la && (await essais[n](CODE.replace(a, () => b))) === false, 'contre-épreuve ' + (la ? 'vue' : 'introuvable') + ' : ' + n);
   }
   ok((await journal(DEC, [], [], [], null, { bord: true, surCarte: l => { lues = l; } })).includes('Aucune sortie enregistrée') && lues === null, 'Bord sans aucune sortie : pas de carte, la phrase d’accueil');
   console.log(faux ? faux + ' échec(s)' : 'tous les tests passent'); process.exit(faux ? 1 : 0);
