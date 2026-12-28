@@ -1,6 +1,7 @@
 /* Traces dans O'Tacquet et Bord : l'envoi au service privé, la réception des autres téléphones, et le choix des sorties à comparer.
    Aucune position ne part sans un « oui » donné sur ce téléphone, ni avant la validation du téléphone dans la console. Un téléphone n'efface
-   jamais rien au service : c'est l'administrateur, depuis la console (décision de Jérémie, 28/12/2026). Site web : rien de tout cela (pas de service). */
+   jamais rien au service : c'est l'administrateur, depuis la console (décision de Jérémie, 28/12/2026). Un téléphone retiré perd les traces
+   reçues des autres, jamais ses propres sorties. Site web : rien de tout cela (pas de service). */
 (function (root) {
   'use strict';
   const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
@@ -11,11 +12,18 @@
   const envoyees = () => liste('traces-envoyees'), supprimees = () => liste('traces-supprimees');
   const noter = (k, l) => LS.set(k, JSON.stringify(l));
   const uid = () => S && S.session && S.session.uid;
+  const aEnvoyer = t => !envoyees().includes(t.id) && !!t.pts && t.pts.length >= 2;
+  // ce que le « oui » fait partir, dit avant la réponse, la première fois comme après un refus : toutes les sorties gardées ici, anciennes comprises
+  function texteAccord(trips) {
+    const n = trips.filter(aEnvoyer).length, combien = n ? (n > 1 ? n + ' sorties à ce jour' : 'une sortie à ce jour') : 'aucune pour l’instant';
+    const reste = trips.some(t => envoyees().includes(t.id)) ? ' pas encore envoyées' : '';
+    return 'Si tu touches « Envoyer mes traces », toutes les sorties de ce téléphone' + reste + ' partent, y compris les anciennes' + (choix() === 'non' ? ' et celles gardées ici entre-temps' : '') + ' : ' + combien + ', puis chaque nouvelle sortie. Leurs positions sont gardées dans le service privé du bateau. Seuls les téléphones validés et la console de Jérémie les lisent. Tu peux arrêter l’envoi à tout moment, mais pas reprendre une trace déjà partie : seul Jérémie peut l’effacer.';
+  }
   const verifier = r => { if (!r.ok) throw Object.assign(new Error('service (' + r.status + ')'), { code: r.status }); return r; };
 
   async function envoyer() {
     for (const t of await o.DB.all()) {
-      if (envoyees().includes(t.id) || refusees.has(t.id) || !t.pts || t.pts.length < 2) continue;
+      if (!aEnvoyer(t) || refusees.has(t.id)) continue;
       if (choix() !== 'oui') return;
       const corps = root.Traces.versService(t, { bord: o.bord, bateau: t.bateau || o.bateau() });
       try { verifier(await S.appel('/rest/v1/traces?on_conflict=appareil,debut', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(corps) })); }
@@ -32,12 +40,18 @@
     }
     recu = Date.now();
   }
+  // téléphone retiré dans la console (réponse claire du service, pas une absence de réseau) : les traces des autres quittent ce téléphone ; elles reviennent s'il est de nouveau validé
+  async function oublierRecues() {
+    const l = await o.DB.distantes(); recu = 0;
+    for (const g of l) await o.DB.oublier(g.id);
+    if (l.length && o.change) o.change();
+  }
   async function synchro(force) {
     if (!S) return; if (occupe) { encore = encore || !!force; return; }
-    const reste = choix() === 'oui' && (await o.DB.all()).some(t => !envoyees().includes(t.id) && !refusees.has(t.id));
+    const reste = choix() === 'oui' && (await o.DB.all()).some(t => aEnvoyer(t) && !refusees.has(t.id));
     if (!force && !reste && Date.now() - recu < 600000) return;
     occupe = true;
-    try { await o.pret; if (!(await S.estMembre())) return; await S.jeton(); if (choix() === 'oui') await envoyer(); await recevoir(); if (o.change) o.change(); }
+    try { await o.pret; const membre = await S.estMembre(); if (membre === false) await oublierRecues(); if (!membre) return; await S.jeton(); if (choix() === 'oui') await envoyer(); await recevoir(); if (o.change) o.change(); }
     catch (e) {}   // sans réseau : rien n'est perdu, le téléphone garde tout et réessaie
     finally { occupe = false; if (encore) { encore = false; synchro(true); } }
   }
@@ -58,5 +72,5 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') synchro(); });
     setInterval(synchro, 60000); synchro(true);
   }
-  root.TracesEcran = { start, synchro, choix, choisir, supprimee, releves, service: () => !!S, uid, envoyee: id => envoyees().includes(id) };
+  root.TracesEcran = { start, synchro, choix, choisir, texteAccord, supprimee, releves, service: () => !!S, uid, envoyee: id => envoyees().includes(id) };
 })(typeof self !== 'undefined' ? self : this);
