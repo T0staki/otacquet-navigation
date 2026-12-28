@@ -1,19 +1,29 @@
 # O'Tacquet en mer
 
-Appli web de navigation et journal de bord pour O'Tacquet (Bavaria 31 Cruiser), pensée pour l'iPhone, tenu à la main.
+Navigation et journal de bord pour O'Tacquet (Bavaria 31 Cruiser), pensés pour l'iPhone tenu à la main. Trois formes d'un même code : le site web, l'appli iPhone O'Tacquet, et Bord, sa version simplifiée pour les autres équipiers.
 
-- **En mer** : enregistrement de la trace GPS, carte littorale SHOM/IGN (OpenStreetMap hors de sa couverture), distance en milles, durée, vitesse, moyenne, pointe sur 30 s, route fond.
-- **Journal** : sorties enregistrées sur le téléphone, cumul de la saison, détail de chaque sortie, export GPX.
+- **Trace** : enregistrement de la trace GPS, carte littorale SHOM/IGN (OpenStreetMap hors de sa couverture), distance en milles, durée, vitesse, moyenne, pointe sur 30 s, route fond.
+- **Journal** : sorties enregistrées sur le téléphone, cumul de la saison, export GPX. Chaque sortie se rouvre sur la carte, colorée selon la vitesse, avec les mesures à l'instant touché ; on en compare jusqu'à quatre.
+- **Carte de toutes les traces** (site et O'Tacquet) : en tête du Journal, toutes les traces en gris, celles qu'on choisit en bleu, sur quatre périodes au choix. Toucher une ligne de la liste ouvre la sortie ; toucher la trace ou la vignette la choisit.
+- **Sorties du bateau** (O'Tacquet) : le Journal réunit les sorties de tous les téléphones du bateau, avec ou sans trace, et un seul bilan de saison.
 
-Les traces restent sur le téléphone (IndexedDB) ; l'appli iPhone peut en garder une copie dans un service privé, seulement si l'utilisateur l'accepte. Ce dépôt ne contient que le code.
+## Tes données
 
-Installation sur iPhone : ouvrir le site dans Safari, puis Partager › Sur l'écran d'accueil. Pendant l'enregistrement, garder l'écran allumé : Safari coupe le GPS quand l'écran se verrouille.
+Les sorties restent sur le téléphone (IndexedDB). Le site web n'envoie aucune sortie.
 
-Tests : `node tests/trace.test.js`.
+Les applis iPhone peuvent en garder une copie dans un service privé, seulement après un « oui » à la question du Journal. Une seule réponse vaut pour les relevés des instruments, le suivi en direct et les traces, anciennes sorties comprises. Sans réponse, ou après un refus, tout attend sur le téléphone ; on arrête l'envoi au même endroit. Un téléphone n'efface rien au service.
 
-À venir : réglages et plein écran du bateau (moteur du simulateur), données du B&G, partage avec les proches.
+Le détail, avec ce que reçoivent la météo et les cartes : [Tes données](https://t0staki.github.io/otacquet-navigation/confidentialite.html). Ce dépôt ne contient que le code : ni position réelle, ni adresse du service.
+
+## Installer le site, lancer les tests
+
+Sur iPhone : ouvrir le site dans Safari, puis Partager › Sur l'écran d'accueil. Pendant l'enregistrement, garder l'écran allumé : Safari coupe le GPS quand l'écran se verrouille.
+
+Tests : `npm test`.
 
 ## Appli iPhone (Capacitor)
+
+Elle ajoute au site la lecture des instruments du B&G par le Wi-Fi du bord et le GPS écran verrouillé. Les réglages conseillés, le carnet de bord et l'écran Bateau demandent des fichiers privés, absents de ce dépôt : sans eux, ces onglets n'existent pas.
 
 Sur le Mac, une fois :
 1. `git clone https://github.com/T0staki/otacquet-navigation && cd otacquet-navigation`
