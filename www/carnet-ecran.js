@@ -31,6 +31,9 @@
   const urls = new Map();   // photo → adresse affichable (locale ou lue sur le service)
   const garderFile = () => LS.set('carnet-file', JSON.stringify(file));
   const garderBrouillons = () => LS.set('carnet-brouillons', JSON.stringify(brouillons));
+  // relevés d'une sortie : ils n'attendent pas seulement le réseau, mais aussi l'accord donné dans le Journal (accord.js)
+  const retenue = op => !!op.sortie && !root.Accord.donne();
+  const fileVue = () => file.map(op => retenue(op) ? Object.assign({}, op, { retenue: true }) : op);
   const brouillon = id => brouillons[id] || (brouillons[id] = { note: '', photos: [] });
 
   async function synchro() {
@@ -39,16 +42,18 @@
     try {
       attente = !(await S.estMembre());
       if (attente) { hors = false; return; }
-      while (file.length) {
-        const op = file[0];
-        try { await S.envoyer(op, pid => PDB.get(pid)); }
+      let op;
+      while ((op = file.find(x => !retenue(x)))) {   // une sortie sans accord ne bloque pas les notes et les photos derrière elle
+        let parti = false;
+        try { const plein = C.completer(op, op.sortie && !op.sortie.ins ? await ctx.sortie(op.tripId) : null); if (plein) { await S.envoyer(plein, pid => PDB.get(pid)); parti = true; } }
         catch (e) {
+          if (e.accord) continue;   // accord retiré pendant l'envoi : la sortie reste dans la file
           if (!e.definitif) throw e; erreurs.push(e.message);
           // note de bord refusée (limite du service après une réinstallation, par exemple) : son texte revient dans le brouillon
           if (op.action && op.action.genre === 'note' && !op.tache && op.action.note) LS.set('note-brouillon', [LS.get('note-brouillon'), op.action.note].filter(Boolean).join('\n\n'));
         }
-        file.shift(); garderFile(); for (const pid of op.photos) PDB.del(pid).catch(() => {});
-        if (op.tripId != null) { envoyees = envoyees.filter(x => x !== op.tripId).concat([op.tripId]).slice(-20); LS.set('carnet-sorties-envoyees', JSON.stringify(envoyees)); if (ctx.surEnvoi) ctx.surEnvoi(); }
+        const faite = op; file = file.filter(x => x !== faite); garderFile(); for (const pid of op.photos) PDB.del(pid).catch(() => {});
+        if (parti && op.tripId != null) { envoyees = envoyees.filter(x => x !== op.tripId).concat([op.tripId]).slice(-20); LS.set('carnet-sorties-envoyees', JSON.stringify(envoyees)); if (ctx.surEnvoi) ctx.surEnvoi(); }
       }
       d = await S.lire(!ctx.bord);
       const b = qui().bateau; if (b) d.taches = d.taches.filter(t => !t.bateau || t.bateau === b);   // les tâches du bateau du profil
@@ -59,19 +64,19 @@
 
   /* ---------- Liste ---------- */
   function dessiner() {
-    const n = C.resteAFaire(d, file);
+    const n = C.resteAFaire(d, file), sansReponse = root.Accord.choix() ? 0 : file.filter(retenue).length;
     const b = $('t-car-n'); b.textContent = n; b.hidden = !n;
     if (ouverte && $('v-tache').classList.contains('on')) { dessinerTache(); return; }
     ouverte = null;
     const jour = d.le && new Date(d.le).toDateString() === new Date().toDateString();
     $('c-sub').textContent = n + ' à faire' + (!d.le ? '' : jour && !hors ? ' · à jour à ' + hm(d.le) : jour ? ' · liste de ' + hm(d.le) : ' · liste du ' + new Date(d.le).toLocaleDateString('fr-FR') + ' à ' + hm(d.le));
-    const band = $('c-band'), k = file.length;
-    band.hidden = !(hors || attente || k || erreurs.length);
+    const band = $('c-band'), k = file.filter(op => !retenue(op)).length;
+    band.hidden = !(hors || attente || k || erreurs.length || sansReponse);
     band.textContent = attente ? 'En attente de validation de ce téléphone. Ce qui est fait reste gardé ici, et partira au carnet dès la validation.' : erreurs.length ? 'Un envoi a été refusé par le carnet (' + erreurs[erreurs.length - 1] + ') : refais-le, ou préviens Jérémie.'
       : hors ? 'Pas de réseau.' + (k ? ' ' + k + (k > 1 ? ' changements gardés' : ' changement gardé') + ' sur le téléphone, envoyé' + (k > 1 ? 's' : '') + ' au carnet dès le retour du réseau.' : ' Liste gardée sur le téléphone.')
-      : 'Envoi au carnet…';
+      : k ? 'Envoi au carnet…' : 'Les relevés de ' + (sansReponse > 1 ? sansReponse + ' sorties' : 'ta sortie') + ' attendent ta réponse à la question du Journal.';
     $('c-filtres').innerHTML = C.filtres(d).map(f => '<button class="c-chip" data-filtre="' + esc(f) + '" aria-pressed="' + (f === filtre) + '">' + esc(f) + '</button>').join('');
-    const g = C.grouper(d, file, filtre);
+    const g = C.grouper(d, fileVue(), filtre);
     $('c-liste').innerHTML = g.length ? g.filter(gr => !(ctx.bord && gr.reserve)).map(gr => '<div class="c-grp">' + esc(gr.nom) + '</div>' + (gr.reserve ? '<p class="c-res">Retirées après tri : Bord ne les montre pas. À faire toi-même à bord, ou à remettre dans le carnet.</p>' : '') + gr.items.map(({ t, e }) =>
       '<button class="c-item' + (e.fini ? ' fini' : '') + '" data-tache="' + t.id + '">' + icone(t.genre) +
       '<span class="c-txt"><b>' + esc(t.titre) + '</b><span>' + esc(e.texte) + '</span>' + (!ctx.bord && !e.fini && C.effort(t) ? '<span class="c-diff' + (t.difficulte === 3 ? ' dur' : '') + '">' + esc(C.effort(t)) + '</span>' : '') + (e.statut === 'a_refaire' ? '<em class="c-refaire">Claude : à refaire</em>' : '') + '</span>' +
@@ -84,7 +89,7 @@
   function photosDe(t) { return d.actions.filter(a => a.tache_id === t.id).flatMap(a => a.photos || []); }
   function dessinerTache() {
     const t = d.taches.find(x => x.id === ouverte); if (!t) { ouverte = null; ctx.tab('car'); dessiner(); return; }
-    const e = C.etat(t, d, file), br = brouillon(t.id);
+    const e = C.etat(t, d, fileVue()), br = brouillon(t.id);
     $('c-tgrp').textContent = t.groupe;
     const v = e.verif;
     let h = '';
@@ -205,8 +210,9 @@
     ctx = o;
     // l'identité du téléphone est aussi gardée dans le trousseau de l'iPhone : la page peut perdre ses données, pas le trousseau
     const store = o.secret ? { get: LS.get, set: (k, v) => { LS.set(k, v); if (k === 'carnet-session') o.secret.ecrire(v).catch(() => {}); } } : LS;
-    S = new C.Service(o.config, { fetch: (u, x) => fetch(u, x), store });
+    S = new C.Service(o.config, { fetch: (u, x) => fetch(u, x), store, accord: root.Accord.donne, parti: root.Accord.parti });
     pret = o.secret ? o.secret.lire().then(v => { if (v) S.restaurer(v); else if (S.session) o.secret.ecrire(JSON.stringify(S.session)).catch(() => {}); }).catch(() => {}) : Promise.resolve();
+    pret = pret.then(() => root.Accord.premierPassage(!!S.session));
     file = C.lireFile(LS.get('carnet-file'));
     try { brouillons = JSON.parse(LS.get('carnet-brouillons') || '{}') || {}; } catch (e) { brouillons = {}; }
     try { envoyees = JSON.parse(LS.get('carnet-sorties-envoyees') || '[]') || []; } catch (e) { envoyees = []; }
@@ -251,10 +257,16 @@
   function ajouterSortie(trip) {
     if (!S || !trip || !trip.ins || !trip.ins.length) return;
     const t = d.taches.find(x => x.cle === 'trace-bg/enregistrement');
-    file.push(C.nouvelleSortie({ trip, bord: ctx.bord, nom: qui().nom, bateau: qui().bateau, tacheId: t && t.id }));
+    file.push(C.alleger(C.nouvelleSortie({ trip, bord: ctx.bord, nom: qui().nom, bateau: qui().bateau, tacheId: t && t.id })));
     garderFile(); dessiner(); if (ctx.surEnvoi) ctx.surEnvoi(); synchro();
   }
-  // où en est l'envoi d'une sortie du journal : « attente » (gardée sur le téléphone), « envoyee », ou null (pas de relevés du B&G)
-  const etatSortie = id => file.some(op => op.tripId === id) ? 'attente' : envoyees.includes(id) ? 'envoyee' : null;
-  root.CarnetEcran = { service: () => S, pret: () => pret, start, ouvrirNote, dessiner, synchro, ajouterSortie, etatSortie, etat: () => ({ d, file, hors, brouillons }) };
+  // sortie supprimée du téléphone avant d'être partie : ses relevés ne partent plus
+  function sortieSupprimee(id) { file = file.filter(op => !(op.sortie && op.tripId === id)); garderFile(); dessiner(); }
+  // où en est l'envoi d'une sortie du journal : « attente » (réseau ou validation), « accord » (question du Journal sans réponse), « refus », « envoyee », ou null (pas de relevés du B&G)
+  function etatSortie(id) {
+    const op = file.find(x => x.sortie && x.tripId === id);
+    return op ? (!retenue(op) ? 'attente' : root.Accord.choix() ? 'refus' : 'accord') : envoyees.includes(id) ? 'envoyee' : null;
+  }
+  const sortiesEnFile = () => file.filter(op => op.sortie).map(op => op.tripId);
+  root.CarnetEcran = { service: () => S, pret: () => pret, start, ouvrirNote, dessiner, synchro, ajouterSortie, etatSortie, sortieSupprimee, sortiesEnFile, etat: () => ({ d, file, hors, brouillons }) };
 })(typeof self !== 'undefined' ? self : this);

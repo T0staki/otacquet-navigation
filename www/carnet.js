@@ -56,6 +56,15 @@
     return op;
   }
 
+  // dans la file, une sortie attend sans ses relevés, que le Journal du téléphone garde déjà : elle peut attendre longtemps un accord ou du réseau sans remplir la file.
+  // completer() les remet au moment de l'envoi ; null si la sortie a été supprimée du téléphone entre-temps : elle ne part plus
+  const alleger = op => Object.assign({}, op, { sortie: Object.assign({}, op.sortie, { ins: null }) });
+  function completer(op, trip) {
+    if (!op.sortie || op.sortie.ins) return op;   // file d'une version plus ancienne : les relevés y sont encore
+    if (!trip || !trip.ins || !trip.ins.length) return null;
+    return Object.assign({}, op, { sortie: Object.assign({}, op.sortie, { ins: nouvelleSortie({ trip }).sortie.ins }) });
+  }
+
   // état d'une tâche vu du téléphone : statut du service, corrigé par ce qui attend dans la file
   function etat(t, d, file) {
     const acts = d.actions.filter(a => a.tache_id === t.id).sort((x, y) => x.fait_le < y.fait_le ? -1 : 1);
@@ -65,7 +74,7 @@
     const e = { statut: t.statut, par: der ? der.auteur : null, verif: ver || null, attente: !!att };
     if (att) { e.statut = att.action.genre === 'pas_possible' ? 'pas_possible' : att.tache ? 'propose' : 'envoye'; e.par = att.action.auteur; e.verif = null; }
     const par = e.par ? 'par ' + e.par : '';
-    e.texte = e.attente ? 'Gardé sur le téléphone, envoyé au retour du réseau'
+    e.texte = e.attente ? (att.retenue ? 'Gardé sur le téléphone, selon ton choix dans le Journal' : 'Gardé sur le téléphone, envoyé au retour du réseau')
       : { a_faire: t.quand || '', envoye: 'Fait ' + par + ' · en attente de Claude', valide: 'Fait ' + par + ' · vérifié par Claude',
           a_refaire: 'Fait ' + par + ' · Claude : à refaire', pas_possible: 'Pas possible ' + par + ' · reste à faire',
           propose: 'Ajouté ' + par + ' · en attente de Claude', reserve: 'Retirée du carnet de Papa' + (t.quand ? ' · ' + t.quand : '') }[e.statut] || '';
@@ -111,10 +120,12 @@
 
   const mesuresMer = v => { const o = {}; for (const k of ['tws', 'twa', 'stw', 'sog', 'xdr_heel', 'rudder']) if (v && v[k] != null && isFinite(v[k])) o[k] = Math.round(v[k] * 10) / 10; return o; };
 
-  /* Service en ligne (Supabase, par son interface web) : fetch et stockage fournis, pour tourner aussi dans les tests. */
+  /* Service en ligne (Supabase, par son interface web) : fetch et stockage fournis, pour tourner aussi dans les tests.
+     accord() : la réponse donnée dans le Journal (accord.js). Relevés, suivi en direct et traces partent seuls : sans « oui », appel() refuse tout envoi vers leurs tables. */
+  const SOUS_ACCORD = /^\/rest\/v1\/(sorties|en_mer|traces)(?![a-z_])/;
   class Service {
     constructor(cfg, o) {
-      this.url = cfg.url.replace(/\/$/, ''); this.cle = cfg.cle; this.fetch = o.fetch; this.store = o.store;
+      this.url = cfg.url.replace(/\/$/, ''); this.cle = cfg.cle; this.fetch = o.fetch; this.store = o.store; this.accord = o.accord || (() => false); this.parti = o.parti || (() => {}); this.membre = null;
       this.session = null; try { this.session = JSON.parse(this.store.get('carnet-session') || 'null'); } catch (e) {}
     }
     garder(s) { this.session = s; this.store.set('carnet-session', JSON.stringify(s)); }
@@ -143,11 +154,17 @@
       return j.access_token;
     }
     async appel(chemin, o) {
-      o = o || {}; const h = Object.assign({ apikey: this.cle, Authorization: 'Bearer ' + await this.jeton() }, o.headers || {});
-      return this.fetch(this.url + chemin, Object.assign({}, o, { headers: h }));
+      o = o || {}; const seul = SOUS_ACCORD.test(chemin) && !!o.method && o.method !== 'GET';
+      const verrou = () => { if (seul && this.accord() !== true) throw Object.assign(new Error('envoi sans accord'), { accord: true }); };
+      verrou(); const h = Object.assign({ apikey: this.cle, Authorization: 'Bearer ' + await this.jeton() }, o.headers || {});
+      verrou();   // l'accord a pu être retiré pendant l'attente du jeton
+      const r = await this.fetch(this.url + chemin, Object.assign({}, o, { headers: h }));
+      if (seul && r.ok) this.parti();
+      return r;
     }
     // suivi en direct d'un enregistrement : durée, milles, quelques mesures du B&G, jamais la position
     async suivreMer(m) {
+      if (this.accord() !== true || this.membre === false) return;   // pas d'accord, ou téléphone que la console n'a pas validé : rien ne part
       await this.jeton();
       const uid = this.session.uid, r = await this.appel('/rest/v1/en_mer?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
         body: JSON.stringify({ id: uid + '-' + m.rec, appareil: uid, appli: m.bord ? 'bord' : 'otacquet', bateau: m.bateau, etat: m.etat, debut: new Date(m.debut).toISOString(), maj_le: new Date().toISOString(), fin: m.fin ? new Date(m.fin).toISOString() : null, duree_s: m.duree_s, milles: m.milles, mesures: mesuresMer(m.mesures) }) });
@@ -156,9 +173,9 @@
     // identité validée dans la console ? Sinon le téléphone garde ce qui est fait, sans rien envoyer ; service plus ancien : pas d'attente
     async estMembre() {
       const r = await this.appel('/rest/v1/rpc/est_membre', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      if (r.status === 404) return true;
+      if (r.status === 404) return this.membre = true;
       if (!r.ok) throw new Error('lecture refusée (' + r.status + ')');
-      return r.json();
+      return this.membre = await r.json();
     }
     // analyse : l'analyse de Claude et les prochaines étapes, lues seulement par O'Tacquet (Bord n'a que le message court)
     async lire(analyse) {
@@ -222,6 +239,6 @@
     return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('photo illisible')), 'image/jpeg', 0.85));
   }
 
-  const api = { CLE_NOTES, estNotes, notes, LIMITE_NOTES, notesRestantes,CLE_SORTIE, GROUPES, RESERVE, GENRES, MESURES, DIFF, INTERET, effort, auteur, uuid, mesuresBG, lireFile, nouvelleAction, nouvelAjout, nouvelleSortie, etat, resteAFaire, grouper, filtres, Service, reduire };
+  const api = { CLE_NOTES, estNotes, notes, LIMITE_NOTES, notesRestantes,CLE_SORTIE, GROUPES, RESERVE, GENRES, MESURES, DIFF, INTERET, effort, auteur, uuid, mesuresBG, lireFile, nouvelleAction, nouvelAjout, nouvelleSortie, alleger, completer, etat, resteAFaire, grouper, filtres, Service, reduire };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Carnet = api;
 })(typeof self !== 'undefined' ? self : this);

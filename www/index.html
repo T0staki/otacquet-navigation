@@ -144,6 +144,12 @@ a{color:var(--accent)}
 .cap .t.alerte{color:var(--accent);font-weight:600}
 .hb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .hb button{height:34px;padding:0;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);font-family:inherit;font-weight:600;font-size:14px}
+.liens{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px}
+.liens .lien,#bat-donnees{font-size:14px;min-height:32px}
+#tr-choix p{margin:6px 0 0}
+#tr-choix ul{margin:4px 0 0;padding-left:18px}
+#tr-choix .btns{margin-top:10px}
+#v-donnees iframe{flex:1;width:100%;border:0;background:var(--bg)}
 .lien{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-size:12px;font-weight:600;text-align:left}
 .all{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
 .all span{min-height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;line-height:1.1;font-weight:600;color:var(--ink2);padding:2px}
@@ -293,7 +299,7 @@ body.bord [data-act="plein"]{display:none!important}
     </div>
     <div class="warn" id="lock-warn" hidden></div>
     <div class="warn alerte" id="bg-alerte" role="alert" hidden></div>
-    <div class="envoi" id="bord-envoi" hidden><b id="bord-envoi-t"></b><p class="note" id="bord-envoi-p">Envoie-la à Jérémie : choisis Messages, WhatsApp ou Mail dans la fenêtre qui s'ouvre.</p><button class="btn main" id="b-envoi">Envoyer les données à Jérémie</button></div>
+    <div class="envoi" id="bord-envoi" hidden><b id="bord-envoi-t"></b><p class="note" id="bord-envoi-p">Envoie-la à Jérémie : choisis Messages, WhatsApp ou Mail dans la fenêtre qui s'ouvre.</p><button class="btn main" id="bord-journal" hidden>Répondre dans le Journal</button><button class="btn main" id="b-envoi">Envoyer les données à Jérémie</button></div>
     <div class="btns" id="ctl-idle"><button class="btn go" id="b-start">Démarrer l'enregistrement</button></div>
     <div class="btns" id="ctl-run" hidden><button class="btn" id="b-pause">Pause</button><button class="btn main" id="b-stop">Terminer</button></div>
     <div id="ctl-end" hidden class="endbox">
@@ -388,6 +394,7 @@ body.bord [data-act="plein"]{display:none!important}
   <header class="top"><div><h1>Bateau</h1><span class="sub">La même fiche pour chaque bateau</span></div><button type="button" class="pr-ouvrir" id="b-pr" hidden>Polaire réelle</button></header>
   <div class="bat-corps fb-vars" id="b-corps">
     <div class="fb-card" id="b-profil"></div>
+    <button type="button" class="lien" id="bat-donnees">Tes données : ce qui part, qui le lit, comment l’effacer</button>
     <div class="fb-choix" id="b-choix" role="group" aria-label="Bateaux affichés"></div>
     <div id="b-fiche"></div>
   </div>
@@ -396,6 +403,11 @@ body.bord [data-act="plein"]{display:none!important}
     <header class="top"><div><h1>Polaire réelle</h1><span class="sub">Accumulée sortie après sortie, à comparer au modèle</span></div><button type="button" class="btn" id="pr-fermer">Fermer</button></header>
     <div class="pr-corps fb-vars" id="pr-corps"></div>
   </div>
+</section>
+<!-- Tes données : ce qui part, qui le lit, comment arrêter (confidentialite.html, même texte que sur le site) -->
+<section class="view" id="v-donnees" aria-label="Tes données">
+  <div class="top"><button class="chip" id="donnees-retour">‹ Retour</button><h1>Tes données</h1><span style="width:70px"></span></div>
+  <iframe id="donnees-page" title="Tes données dans O'Tacquet et Bord"></iframe>
 </section>
 <section class="view" id="v-car" aria-label="Carnet de bord">
   <div class="top">
@@ -489,6 +501,7 @@ body.bord [data-act="plein"]{display:none!important}
 <script src="moteur/mode.js"></script>
 <script src="moteur/carnet-config.js"></script>
 <script src="moteur/flotte.js"></script>
+<script src="accord.js"></script>
 <script src="carnet.js"></script>
 <script src="carnet-ecran.js"></script>
 <script src="polaire.js"></script>
@@ -638,11 +651,11 @@ function alerteBG(now) {
   w.hidden = !d; if (!d) return;
   w.innerHTML = '<b>Aucune donnée du B&amp;G depuis ' + Math.floor(d / 60000) + ' min.</b> La sortie n’aura que la trace GPS : ni vent, ni vitesse surface. Vérifie que les instruments sont allumés et que l’iPhone est sur le Wi-Fi du Vulcan (Réglages › Wi-Fi).';
 }
-/* Suivi en direct (carnet de bord) : le départ, puis des nouvelles toutes les 30 s. Sans réseau, rien n'est perdu : le prochain envoi part dès son retour. */
+/* Suivi en direct (carnet de bord), après le « oui » du Journal : le départ, puis des nouvelles toutes les 30 s. Sans réseau, rien n'est perdu : le prochain envoi part dès son retour. */
 let merDernier = 0;
 function suiviMer(force, fin) {
   const S = window.CarnetEcran && window.CarnetEcran.service(), now = Date.now();
-  if (!S || !rec.start || (!force && now - merDernier < 30000)) return;
+  if (!S || !window.Accord.donne() || !rec.start || (!force && now - merDernier < 30000)) return;   // sans accord, rien ne part ; Service.appel le refuserait aussi
   merDernier = now;
   try {
     const s = tr ? tr.stats() : null;
@@ -702,7 +715,7 @@ $('b-save').onclick = async () => {
     insKeys: INS_KEYS, ins, voilure: Object.assign({}, voilure), bg: bord ? { lues: rec.bg0 ? bord.n - rec.bg0[0] : -1, rejetees: rec.bg0 ? bord.bad - rec.bg0[1] : -1, types: Object.assign({}, bord.types) } : null };   // phrases du B&G pendant la sortie
   await DB.put(trip); signaler('Sortie gardée sur le téléphone.'); await DB.live(null);
   if (window.CarnetEcran) window.CarnetEcran.ajouterSortie(trip);   // relevés du B&G vers le carnet de bord (sans position)
-  window.TracesEcran.synchro();   // la trace, seulement si ce téléphone a dit oui
+  window.TracesEcran.synchro();   // relevés et trace : seulement si ce téléphone a dit oui
   tr = null; rec = { state: 'idle' }; setState('idle'); line && line.setLatLngs([]); gpsOn(); show();
   if (BORD) bordEnvoi(); else openLog();
 };
@@ -744,11 +757,16 @@ async function bordEnvoi() {
   $('bord-envoi-t').textContent = 'Dernière sortie : ' + t.name + ' · ' + fr(t.stats.distanceNM, 1) + ' M · ' + (t.ins && t.ins.length ? t.ins.length + ' relevés du B&G' : 'sans données du B&G');
   // les relevés du B&G partent seuls au carnet de bord ; l'envoi par message reste en secours
   const e = window.CarnetEcran && window.CarnetEcran.etatSortie ? window.CarnetEcran.etatSortie(t.id) : null;
-  $('bord-envoi-p').textContent = e === 'envoyee' ? 'Relevés du B&G envoyés au carnet de Jérémie : rien d’autre à faire. Claude les compare au simulateur.'
+  const sansReponse = !!(window.CarnetEcran && window.CarnetEcran.service()) && !window.Accord.choix();   // la question du Journal : dite ici aussi, sinon rien ne partirait plus sans que personne le voie
+  $('bord-envoi-p').textContent = sansReponse && e !== 'accord' ? (e === 'envoyee' ? 'Relevés du B&G envoyés au carnet de Jérémie. ' : '') + 'Une question t’attend dans le Journal : sans réponse, les prochaines sorties restent sur l’iPhone.'
+    : e === 'envoyee' ? 'Relevés du B&G envoyés au carnet de Jérémie : rien d’autre à faire. Claude les compare au simulateur.'
     : e === 'attente' ? 'Relevés du B&G gardés sur l’iPhone : ils partiront tout seuls dès qu’il aura internet (en quittant le Wi-Fi du Vulcan). Si l’appli a été fermée, la rouvrir une fois revenu à terre.'
+    : e === 'accord' ? 'Relevés du B&G gardés sur l’iPhone : ils attendent ta réponse à la question du Journal.'
+    : e === 'refus' ? 'Sortie gardée sur l’iPhone : tu as choisi de ne rien envoyer. Pour changer d’avis, ouvre le Journal.'
     : 'Envoie-la à Jérémie : choisis Messages, WhatsApp ou Mail dans la fenêtre qui s’ouvre.';
+  $('bord-journal').hidden = !sansReponse; $('bord-journal').onclick = () => openLog();
   $('b-envoi').textContent = e ? 'En secours : envoyer par message' : 'Envoyer les données à Jérémie';
-  $('b-envoi').className = e ? 'btn' : 'btn main';
+  $('b-envoi').className = e || sansReponse ? 'btn' : 'btn main';
   $('b-envoi').onclick = () => { if (NATIVE) Bord.share({ fichiers: fichiersSortie(t) }).catch(() => {}); };
 }
 async function openLog() {
@@ -769,17 +787,27 @@ async function openLog() {
   const TE = window.TracesEcran, dist = (await DB.distantes()).sort((x, y) => y.start - x.start);
   if (dist.length) h += `<div class="label" style="padding:4px 2px 0">Reçues des autres téléphones</div>` + dist.map(t => `<button class="trip" data-id="${esc(t.id)}">${thumb(t.pts, 56, 56)}<div style="min-width:0"><div class="t1">${dateTxt(t.start)} · ${hm(t.start)}</div><div class="t2">${esc(t.name)}</div><div class="t3">${fr(t.stats.distanceNM, 1)} M · ${durLong(t.stats.durationS)} · ${esc(t.auteur)}</div></div></button>`).join('');
   if (TE.service()) {
-    const c = TE.choix(), nb = trips.filter(t => TE.envoyee(t.id)).length;
+    const c = window.Accord.choix(), CE = window.CarnetEcran, attente = new Set(trips.filter(TE.aEnvoyer).map(t => t.id).concat(CE.sortiesEnFile()));
     $('log-sub').textContent = c === 'oui' ? 'Traces gardées ici et dans le service privé' : 'Traces gardées sur ce téléphone';
-    const deja = nb ? ` ${nb > 1 ? 'Les ' + nb + ' déjà envoyées restent dans le service privé' : 'Celle déjà envoyée reste dans le service privé'} : pour ${nb > 1 ? 'les' : 'la'} faire effacer, demande à Jérémie.` : '';
-    const carte = c === 'oui' ? `<div class="card" id="tr-choix"><b>Tes traces sont envoyées au service privé</b><p class="note" style="margin:4px 0 10px">${nb} sur ${trips.length} envoyée${nb > 1 ? 's' : ''}. Seuls les téléphones validés et la console de Jérémie les lisent.</p><button class="lien" data-tr="non" style="font-size:14px">Ne plus les envoyer</button></div>`
-      : `<div class="card" id="tr-choix"><b>${c ? (nb ? 'Tes prochaines traces restent sur ce téléphone' : 'Tes traces restent sur ce téléphone') : 'Garder une copie de tes traces ?'}</b><p class="note" style="margin:4px 0 10px">${c && deja ? deja.trim() + '</p><p class="note" style="margin:4px 0 10px">' : ''}${TE.texteAccord(trips)}</p><div class="btns">${c ? '' : '<button class="btn" data-tr="non">Garder ici</button>'}<button class="btn main" data-tr="oui"${c ? ' style="grid-column:1/-1"' : ''}>Envoyer mes traces</button></div></div>`;
+    const carte = window.Accord.carte({ attente: attente.size, envoyees: trips.filter(t => TE.envoyee(t.id)).length, total: trips.length, valide: CE.service().membre });
     h = c ? h + carte : carte + h;   // pas encore répondu : en tête ; ensuite, en bas
   } else $('log-sub').textContent = 'Traces gardées sur ce téléphone';
   el.innerHTML = h;
   el.querySelectorAll('.trip').forEach(b => b.onclick = () => openTrip(/^d:/.test(b.dataset.id) ? b.dataset.id : +b.dataset.id));
-  el.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { TE.choisir(b.dataset.tr); openLog(); });
+  el.querySelectorAll('[data-accord]').forEach(b => b.onclick = () => repondre(b.dataset.accord));
+  el.querySelectorAll('[data-donnees]').forEach(b => b.onclick = () => ouvrirDonnees('log'));
 }
+// la réponse du Journal vaut pour les trois envois : ce qui attendait part, ou tout s'arrête
+function repondre(v) {
+  window.Accord.choisir(v); window.TracesEcran.synchro(true); window.CarnetEcran.dessiner(); window.CarnetEcran.synchro(); suiviMer(true); bordEnvoi(); openLog();
+}
+/* « Tes données » : la même page que sur le site (confidentialite.html), lue sans quitter l'appli, pour ne pas couper un enregistrement */
+function ouvrirDonnees(retour) {
+  const f = $('donnees-page'); if (!f.getAttribute('src')) f.src = 'confidentialite.html';
+  $('donnees-retour').onclick = () => { if (retour === 'bat') $('t-bat').onclick(); else openLog(); };
+  tab('donnees');
+}
+$('bat-donnees').onclick = () => ouvrirDonnees('bat');
 let map2 = null, vue = null, affichees = [];   // affichees : la sortie ouverte, puis celles qu'on lui compare
 const sortieDe = id => /^d:/.test(id) ? DB.distante(id) : DB.get(id);
 // relevés du B&G d'une trace reçue : lus au premier affichage, puis gardés
@@ -802,6 +830,7 @@ async function openTrip(id) {
   tab('trip');
   if (!map2 && window.L) { map2 = makeMap('map2'); vue = new TracesVue.Vue({ carte: map2, panneau: $('trip-vue'), ajouter: choisirComparee, retirer: x => { affichees = affichees.filter(a => a !== x); if (affichees.length === 1) openTrip(affichees[0].id); else montrerTraces(true); } }); }
   if (map2) map2.invalidateSize();
+  const etatRel = window.CarnetEcran ? window.CarnetEcran.etatSortie(t.id) : null;
   affichees = [t]; montrerTraces(false); $('v-trip').querySelector('.scroll').scrollTop = 0; completer(t);
   $('trip-date').textContent = dateTxt(t.start);
   const s = t.stats;
@@ -817,7 +846,7 @@ async function openTrip(id) {
    ${t.gaps && t.gaps.length ? `<p class="warn">${t.gaps.length} interruption(s) de la trace, écran verrouillé.</p>` : ''}
    <div class="btns"><button class="btn" id="b-gpx">Exporter en GPX</button><button class="btn" id="b-csv" ${t.ins && t.ins.length ? '' : 'disabled'}>Instruments (CSV)</button></div>
    ${t.sid ? `<p class="note">Enregistrée par ${esc(t.auteur)}. Seul Jérémie peut l’effacer, depuis la console.</p>` : '<div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>'}
-   <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone ?${window.TracesEcran.envoyee(t.id) ? ' Sa trace reste dans le service privé : seul Jérémie peut l’effacer.' : ''}</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
+   <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone ?${window.TracesEcran.envoyee(t.id) || etatRel === 'envoyee' ? ' Ce qui est déjà parti reste dans le service privé : seul Jérémie peut l’effacer.' : ''}${window.Accord.donne() && window.TracesEcran.service() && (etatRel === 'attente' || window.TracesEcran.aEnvoyer(t)) ? ' Ce qui n’est pas encore parti ne partira plus.' : ''}</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
    ${t.sid ? '' : `<p class="dbg">${s.points} points gardés sur ${s.raw || '?'} reçus du GPS · ${s.rejected} écartés (imprécis ou sauts)</p>`}`;
   const base = nomFichier(t.name);
   const save = (nom, contenu, type) => {
@@ -831,7 +860,7 @@ async function openTrip(id) {
   if (t.sid) return;
   $('b-del').onclick = () => { $('del-confirm').hidden = false; };
   $('b-del-no').onclick = () => { $('del-confirm').hidden = true; };
-  $('b-del-yes').onclick = async () => { await DB.del(t.id); window.TracesEcran.supprimee(t); openLog(); };
+  $('b-del-yes').onclick = async () => { await DB.del(t.id); window.TracesEcran.supprimee(t); if (window.TracesEcran.service()) window.CarnetEcran.sortieSupprimee(t.id); bordEnvoi(); openLog(); };
 }
 $('b-back').onclick = () => openLog();
 
@@ -840,7 +869,7 @@ function tab(w) {
   $('v-set').classList.toggle('on', w === 'set'); $('t-set').setAttribute('aria-current', w === 'set' ? 'page' : 'false');
   $('v-rec').classList.toggle('on', w === 'rec'); $('v-log').classList.toggle('on', w === 'log'); $('v-trip').classList.toggle('on', w === 'trip');
   $('t-rec').setAttribute('aria-current', w === 'rec' ? 'page' : 'false'); $('t-log').setAttribute('aria-current', w === 'log' || w === 'trip' ? 'page' : 'false');
-  for (const v of ['car', 'tache', 'ajout', 'note', 'bat']) $('v-' + v).classList.toggle('on', w === v);
+  for (const v of ['car', 'tache', 'ajout', 'note', 'bat', 'donnees']) $('v-' + v).classList.toggle('on', w === v);
   $('t-bat').setAttribute('aria-current', w === 'bat' ? 'page' : 'false');
   $('t-car').setAttribute('aria-current', w === 'car' || w === 'tache' || w === 'ajout' || w === 'note' ? 'page' : 'false');
   if (w === 'rec' && map) setTimeout(() => map.invalidateSize(), 0);
@@ -1002,7 +1031,7 @@ bordEnvoi();
   document.addEventListener('contextmenu', e => { if (e.target.closest('[data-leg], .cell')) e.preventDefault(); });
 })();
 /* ---------- Carnet de bord : seulement dans l'appli (adresse du service écrite à la compilation, jamais sur le site public) ---------- */
-if (window.CarnetEcran && window.CarnetEcran.start({ config: window.OT_CARNET, secret: NATIVE ? { lire: () => Bord.secretLire({ cle: 'carnet-session' }).then(r => r.valeur), ecrire: valeur => Bord.secretEcrire({ cle: 'carnet-session', valeur }) } : null, bord: BORD, natif: NATIVE && !BORD ? Bord : null, dictee: NATIVE ? Bord : null, surEnvoi: () => bordEnvoi(), bg: () => mesuresBord(), tab, visible: () => $('v-car').classList.contains('on') })) { $('t-car').hidden = false; bordEnvoi();
+if (window.CarnetEcran && window.CarnetEcran.start({ config: window.OT_CARNET, secret: NATIVE ? { lire: () => Bord.secretLire({ cle: 'carnet-session' }).then(r => r.valeur), ecrire: valeur => Bord.secretEcrire({ cle: 'carnet-session', valeur }) } : null, bord: BORD, natif: NATIVE && !BORD ? Bord : null, dictee: NATIVE ? Bord : null, surEnvoi: () => bordEnvoi(), sortie: id => DB.get(id), bg: () => mesuresBord(), tab, visible: () => $('v-car').classList.contains('on') })) { $('t-car').hidden = false; bordEnvoi();
   $('rec-notebtn').hidden = false; $('rec-notebtn').onclick = () => window.CarnetEcran.ouvrirNote();
   if (window.BateauEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), config: window.OT_CARNET, bord: BORD, tab })) $('t-bat').hidden = false;
   window.TracesEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), DB, bord: BORD, bateau: () => window.BateauEcran.bateau() || 'b31', change: () => { if ($('v-log').classList.contains('on')) openLog(); } }); }

@@ -68,7 +68,7 @@ ok(C.filtres(dr).join('|') === 'Tout|À quai, avant de partir|Au près|Mouillage
   const rep = (status, corps) => ({ ok: status < 300, status, json: async () => corps, text: async () => JSON.stringify(corps), blob: async () => corps });
   let reponses = [];
   const fetch = async (url, o) => { appels.push([url.replace('https://x.supabase.co', ''), o && o.method || 'GET', o && o.headers]); return reponses.shift() || rep(201, {}); };
-  const S = new C.Service({ url: 'https://x.supabase.co/', cle: 'cle' }, { fetch, store });
+  const S = new C.Service({ url: 'https://x.supabase.co/', cle: 'cle' }, { fetch, store, accord: () => true });
   reponses = [rep(200, { access_token: 'A', refresh_token: 'R', expires_in: 3600, user: { id: 'u1' } }), rep(200, []), rep(200, []), rep(200, [])];
   const lu = await S.lire();
   ok(appels[0][0] === '/auth/v1/signup' && appels[1][2].Authorization === 'Bearer A' && S.session.uid === 'u1' && JSON.parse(mem['carnet-session']).refresh === 'R', 'première fois : connexion anonyme, session gardée');
@@ -101,7 +101,7 @@ ok(C.filtres(dr).join('|') === 'Tout|À quai, avant de partir|Au près|Mouillage
   reponses = [rep(200, false)]; ok(await S.estMembre() === false, 'identité en attente');
   reponses = [rep(404, {})]; ok(await S.estMembre() === true, 'service plus ancien : pas d\'attente');
   // suivi en direct : jamais la position
-  let corpsMer = null; const S3 = new C.Service({ url: 'https://x.supabase.co/', cle: 'cle' }, { store: { get: () => JSON.stringify({ access: 'A', refresh: 'R', exp: Date.now() / 1000 + 3600, uid: 'u1' }), set() {} }, fetch: async (u, o) => { corpsMer = JSON.parse(o.body); return rep(201, {}); } });
+  let corpsMer = null; const S3 = new C.Service({ url: 'https://x.supabase.co/', cle: 'cle' }, { store: { get: () => JSON.stringify({ access: 'A', refresh: 'R', exp: Date.now() / 1000 + 3600, uid: 'u1' }), set() {} }, accord: () => true, fetch: async (u, o) => { corpsMer = JSON.parse(o.body); return rep(201, {}); } });
   await S3.suivreMer({ rec: 7, bord: true, bateau: 'b31', etat: 'run', debut: 1000, duree_s: 60, milles: 0.5, mesures: { tws: 10.26, stw: 4.5, lat: 48, lon: -2, heading: 100 } });
   ok(corpsMer.id === 'u1-7' && corpsMer.appli === 'bord' && corpsMer.mesures.tws === 10.3 && !('lat' in corpsMer.mesures) && !('lon' in corpsMer.mesures) && !/"lat|"lon/.test(JSON.stringify(corpsMer)), 'suivi en direct : mesures seules, sans position');
   // panne du service : l'identité du téléphone est gardée

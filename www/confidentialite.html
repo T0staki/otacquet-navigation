@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tes données dans O'Tacquet et Bord</title>
+<!-- Même fichier dans les applis (écran « Tes données ») et en ligne. Texte validé par Jérémie le 28/12/2026 ; preuves de chaque phrase : docs/pilotage/confidentialite-projet.md du dépôt privé.
+     Tout envoi ajouté, retiré ou changé dans l'appli se dit ici, dans la même version. -->
+<style>
+:root{--bg:#EEF2F3;--ink:#0D1417;--ink2:#4B575C;--line:#D3DADD;--accent:#B83A0B;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0B1114;--ink:#E8EEF0;--ink2:#9FB0B6;--line:#26333A;--accent:#F0874F;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-right,0px)) 32px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:22px;line-height:1.25;margin:4px 0 8px}
+h2{font-size:17px;margin:24px 0 6px;padding-top:14px;border-top:1px solid var(--line)}
+p{margin:8px 0}
+ul{margin:8px 0;padding-left:20px}
+li{margin:6px 0}
+a{color:var(--accent)}
+footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--line)}
+.date{color:var(--ink2);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>Tes données dans O'Tacquet et Bord</h1>
+<p>Ces applis servent à naviguer et à tenir le carnet de bord du bateau. Pas de publicité, pas de mesure d'audience, rien n'est vendu.</p>
+
+<h2>Ce qui reste sur ton téléphone</h2>
+<p>Tes sorties enregistrées, avec leur trace et leurs relevés. Elles n'en sortent que si tu l'acceptes. L'enregistrement commence quand tu le lances et s'arrête quand tu le termines. Ta voix aussi reste ici : une note dictée est transcrite par le téléphone, seul le texte peut partir.</p>
+
+<h2>Ce qui part au service du bateau</h2>
+<p>Le service est privé. Il refuse les données de bord d'un téléphone tant que le responsable ne l'a pas validé.</p>
+<ul>
+<li><b>Le nom de ton profil et ton bateau.</b> Le nom accompagne tes envois. Ni adresse, ni mot de passe.</li>
+<li><b>Tes notes, tes photos et tes réponses aux tâches</b>, quand tu les envoies, avec les mesures des instruments à ce moment-là. La position est retirée des photos.</li>
+</ul>
+<p><b>Seulement si tu as touché « Envoyer mes sorties » dans le Journal</b>, ceci part ensuite tout seul, avec ton nom et celui de la sortie :</p>
+<ul>
+<li><b>Le suivi en direct</b>, toutes les 30 secondes pendant un enregistrement : la durée, les milles, le vent, la vitesse, la gîte et la barre.</li>
+<li><b>Les relevés des instruments</b>, après l'enregistrement : vent, vitesses, cap, route, profondeur, gîte, barre et pilote. Ils ne contiennent pas ta position, mais la vitesse et la route permettent de reconstituer à peu près la forme du trajet.</li>
+<li><b>Tes traces</b>, avec les positions et les heures.</li>
+</ul>
+<p>Les sorties qui attendaient sur le téléphone partent alors aussi, y compris les anciennes : la question te dit combien. Sans réponse, ou si tu refuses, elles restent sur le téléphone et rien ne se perd.</p>
+
+<h2>Où c'est gardé, et qui le lit</h2>
+<p>Les données sont hébergées à Paris, chez Supabase. Le responsable et les téléphones qu'il a validés peuvent les lire : tes notes, tes photos, tes relevés et tes traces sont donc visibles des autres équipiers.</p>
+
+<h2>Ce que lit Claude</h2>
+<p>Claude, l'intelligence artificielle de la société Anthropic, lit automatiquement tes notes, tes photos et tes relevés pour te répondre dans le carnet. Cette lecture automatique n'a pas accès aux traces. Le responsable se sert aussi de Claude pour entretenir les applis et le service : dans ce travail, Claude peut accéder à toutes les données du service, traces comprises.</p>
+
+<h2>Ce que reçoivent les autres services</h2>
+<p>Comme tout site, chacun voit l'adresse internet du téléphone.</p>
+<ul>
+<li><b>La météo (Open-Meteo)</b> : ta position arrondie à environ 1 kilomètre, à l'ouverture de l'appli puis tous les quarts d'heure.</li>
+<li><b>Les cartes (Géoplateforme de l'IGN et OpenStreetMap)</b> : la zone que tu regardes.</li>
+<li><b>Les polices de caractères (Google)</b> : aucune donnée de navigation.</li>
+<li><b>Apple</b> transmet les notifications d'O'Tacquet. Elles peuvent contenir ton nom et le début d'une note.</li>
+</ul>
+<p>Si tu partages une sortie par message, le fichier contient la trace. Tu choisis à qui il part.</p>
+
+<h2>Combien de temps</h2>
+<p>Tant que le bateau s'en sert, ou jusqu'à ta demande d'effacement.</p>
+
+<h2>Arrêter, ou faire effacer</h2>
+<ul>
+<li><b>Le suivi, les relevés et les traces</b> : Journal, « Arrêter l'envoi ». Tout s'arrête d'un coup. Ce qui est déjà parti reste au service.</li>
+<li><b>Tes notes et tes photos</b> ne partent que quand tu les envoies.</li>
+<li><b>Tout arrêter</b> : demande au responsable de retirer ton téléphone. Le service refusera alors ses envois, et l'appli y effacera les traces reçues des autres. Tes propres sorties y restent.</li>
+<li><b>La position</b> : tu peux la couper à tout moment dans les réglages de l'iPhone. L'appli ne pourra plus enregistrer de trace.</li>
+<li><b>Effacer ce qui est déjà parti</b> : supprimer une sortie du téléphone ne l'efface pas du service. Demande-le au responsable, qui le fera.</li>
+</ul>
+
+<footer>
+<p><b>Responsable</b> : Jérémie.</p>
+<p><b>Contact</b> : une note dans le Carnet de l'appli, ou <a href="https://github.com/T0staki/otacquet-navigation" target="_blank" rel="noopener">la page du projet sur GitHub</a>. Cette page est publique : n'y écris aucune donnée personnelle.</p>
+<p class="date">Texte du 28 décembre 2026.</p>
+</footer>
+</main>
+</body>
+</html>
