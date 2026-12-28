@@ -38,7 +38,7 @@
     return '<div class="card" id="tr-choix"><b>' + titre + '</b>' +
       (c && deja() ? P('Ce qui est déjà parti reste dans le service privé : pour le faire effacer, demande à Jérémie.') : '') +
       P('Si tu touches « Envoyer mes sorties », ceci part tout seul :') +
-      '<ul class="note"><li>les relevés du B&amp;G : vent, vitesses, cap, route, profondeur, gîte, barre et pilote ;</li><li>le suivi en direct, toutes les 30 secondes pendant un enregistrement ;</li><li>tes traces, avec les positions et les heures.</li></ul>' +
+      '<ul class="note"><li>les relevés du B&amp;G : vent, vitesses, cap, route, profondeur, gîte, barre, pilote, voilure, distance et durée ;</li><li>le suivi en direct, toutes les 30 secondes pendant un enregistrement ; dans Bord, le départ est annoncé sur les iPhone qui ont O’Tacquet ;</li><li>tes traces, avec les positions et les heures.</li></ul>' +
       P('Ton nom et celui de la sortie partent avec. ' + ici + (n ? n2(n) + ' à ce jour, puis chaque nouvelle.' : 'aucune pour l’instant, puis chaque nouvelle.')) +
       P('Les lisent : Jérémie, les téléphones qu’il a validés, et Claude, l’intelligence artificielle d’Anthropic.') +
       P('Sans ton accord, tout attend ici et rien ne se perd. Tu peux arrêter à tout moment, mais pas reprendre ce qui est parti : seul Jérémie peut l’effacer. Tes notes et tes photos ne partent que quand tu les envoies.') +
