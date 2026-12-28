@@ -98,5 +98,6 @@
   }
   const nom = () => (profil() || {}).nom || null;
   const bateau = () => (profil() || {}).bateau || 'b31';
-  root.BateauEcran = { start, dessiner, nom, bateau };
+  const nomBateau = id => (bateaux.find(b => b.id === id) || {}).nom || id;
+  root.BateauEcran = { start, dessiner, nom, bateau, nomBateau };
 })(typeof self !== 'undefined' ? self : this);

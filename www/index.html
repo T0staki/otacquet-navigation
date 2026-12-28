@@ -72,6 +72,7 @@ button{font-family:inherit;color:inherit}
 .bar.cur i{background:var(--accent);opacity:1}
 .trip{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .trip svg{flex-shrink:0;border-radius:10px;background:var(--sea)}
+.trip .sans-trace{flex:0 0 56px;height:56px;display:flex;align-items:center;justify-content:center;text-align:center;border-radius:10px;background:var(--sea);font-size:11px;line-height:1.2;color:var(--ink2)}
 .trip .t1{font-size:12px;color:var(--ink2)}
 .trip .t2{font-size:16px;font-weight:600}
 .trip .t3{font-size:13px;color:var(--ink2)}
@@ -385,7 +386,7 @@ body.bord [data-act="plein"]{display:none!important}
     <button class="chip" id="b-back" aria-label="Retour au journal">‹ Journal</button>
     <span class="sub" id="trip-date"></span>
   </div>
-  <div class="map" style="flex:0 0 42%"><div id="map2" style="position:absolute;inset:0"></div></div>
+  <div class="map" id="trip-carte" style="flex:0 0 42%"><div id="map2" style="position:absolute;inset:0"></div></div>
   <div class="scroll"><div id="trip-vue"></div><div id="trip" style="display:flex;flex-direction:column;gap:10px"></div></div>
 </section>
 
@@ -733,7 +734,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- Journal ---------- */
 function thumb(pts, w, h) {
-  if (!pts || pts.length < 2) return '';
+  if (!pts || pts.length < 2) return '<span class="sans-trace">Sans trace</span>';
   let a = 90, b = -90, c = 180, d = -180; for (const p of pts) { a = Math.min(a, p[1]); b = Math.max(b, p[1]); c = Math.min(c, p[2]); d = Math.max(d, p[2]); }
   const k = Math.cos((a + b) / 2 * Math.PI / 180), sx = (d - c) * k || 1e-9, sy = (b - a) || 1e-9, s = Math.min((w - 10) / sx, (h - 10) / sy);
   const ox = (w - sx * s) / 2, oy = (h - sy * s) / 2, step = Math.max(1, Math.floor(pts.length / 80));
@@ -773,20 +774,30 @@ async function bordEnvoi() {
 async function openLog() {
   tab('log');
   const trips = (await DB.all()).sort((x, y) => y.start - x.start), el = $('log');
-  const yr = new Date().getFullYear(), ofYear = trips.filter(t => new Date(t.start).getFullYear() === yr);
-  const S = J.season(ofYear.map(t => ({ start: t.start, distanceNM: t.stats.distanceNM, movingS: t.stats.movingS })));
+  const TE = window.TracesEcran, distantes = (await DB.distantes()).sort((x, y) => y.start - x.start);
+  // O'Tacquet : toutes les sorties du bateau, tous téléphones réunis, et leur bilan. Bord : les siennes, tous bateaux, essais à quai compris, comme avant
+  const yr = new Date().getFullYear(), del = t => new Date(t.start).getFullYear() === yr, bat = window.BateauEcran.bateau();
+  const V = TE.duBateau(trips, BORD ? [] : distantes, bat), S = J.season((BORD ? V.bateau.concat(V.autres) : V.bateau).filter(del), BORD ? { min: 0 } : null);
+  // une sortie supprimée d'ici mais encore au service compte dans la console, pas ici : le bilan le dit
+  const manque = BORD ? 0 : J.season(V.bateau.concat(V.supprimees).filter(del)).gardees.filter(x => x.supprimee).length;
   const months = []; const now = new Date(); for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push([d, S.months[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')] || 0]); }
   const mx = Math.max(1, ...months.map(m => m[1]));
   let h = `<div class="card"><div class="label">Saison ${yr}</div>
     <div class="big3"><div><b>${fr(S.totalNM, S.totalNM < 100 ? 1 : 0)}</b><span>milles</span></div><div><b>${S.trips}</b><span>sorties</span></div><div><b>${durLong(S.movingS)}</b><span>en mouvement</span></div></div>
     <div class="bars" role="img" aria-label="Milles par mois">${months.map(([d, v], i) => `<div class="bar${i === 5 ? ' cur' : ''}"><span>${v ? fr(v, v < 10 ? 1 : 0) : ''}</span><i style="height:${Math.round(v / mx * 60)}px"></i>${MOIS[d.getMonth()]}</div>`).join('')}</div>
-    ${S.trips ? `<p class="note" style="margin:8px 0 0">Plus longue sortie ${fr(S.longestNM, 1)} M</p>` : ''}</div>`;
-  h += `<div class="label" style="padding:4px 2px 0">Sorties</div>`;
-  if (!trips.length) h += `<div class="card empty">Aucune sortie enregistrée. Lance l'enregistrement depuis l'onglet « En mer » : la trace, les milles et les vitesses apparaîtront ici.</div>`;
-  for (const t of trips) h += `<button class="trip" data-id="${t.id}">${thumb(t.pts, 56, 56)}<div style="min-width:0"><div class="t1">${dateTxt(t.start)} · ${hm(t.start)}</div><div class="t2">${esc(t.name)}</div><div class="t3">${fr(t.stats.distanceNM, 1)} M · ${durLong(t.stats.durationS)} · moy. ${fr(t.stats.avgKn || 0, 1)} nds</div></div></button>`;
-  // traces reçues des autres téléphones, puis le choix d'envoyer les siennes (appli seulement)
-  const TE = window.TracesEcran, dist = (await DB.distantes()).sort((x, y) => y.start - x.start);
-  if (dist.length) h += `<div class="label" style="padding:4px 2px 0">Reçues des autres téléphones</div>` + dist.map(t => `<button class="trip" data-id="${esc(t.id)}">${thumb(t.pts, 56, 56)}<div style="min-width:0"><div class="t1">${dateTxt(t.start)} · ${hm(t.start)}</div><div class="t2">${esc(t.name)}</div><div class="t3">${fr(t.stats.distanceNM, 1)} M · ${durLong(t.stats.durationS)} · ${esc(t.auteur)}</div></div></button>`).join('');
+    ${S.trips ? `<p class="note" style="margin:8px 0 0">Plus longue sortie ${fr(S.longestNM, 1)} M</p>` : ''}${S.enDuree ? `<p class="note" style="margin:4px 0 0">Temps en mouvement : dont ${S.enDuree} ${S.enDuree > 1 ? 'sorties' : 'sortie'} en durée totale, faute de trace.</p>` : ''}${manque ? `<p class="note" style="margin:4px 0 0">Sans ${manque} ${manque > 1 ? 'sorties supprimées' : 'sortie supprimée'} de ce téléphone.</p>` : ''}</div>`;
+  const titre = t => `<div class="label" style="padding:4px 2px 0">${t}</div>`, equipier = t => esc(t.sid ? t.auteur : window.BateauEcran.nom() || 'Ce téléphone');
+  const ligne = (t, fin) => `<button class="trip" data-id="${esc(t.id)}">${thumb(t.pts, 56, 56)}<div style="min-width:0"><div class="t1">${dateTxt(t.start)} · ${hm(t.start)}</div><div class="t2">${esc(t.name)}</div><div class="t3">${fr(t.stats.distanceNM, 1)} M · ${durLong(t.stats.durationS)} · ${fin}</div></div></button>`;
+  const moyenne = t => `moy. ${fr(t.stats.avgKn || 0, 1)} nds`, une = BORD || !TE.service();   // sur le site et dans Bord, la liste ne tient que les sorties de ce téléphone : la moyenne, comme avant
+  h += titre('Sorties');
+  if (!(une ? trips : V.bateau).length) h += `<div class="card empty">Aucune sortie enregistrée. Lance l'enregistrement depuis l'onglet « En mer » : la trace, les milles et les vitesses apparaîtront ici.</div>`;
+  if (une) h += trips.map(t => ligne(t, moyenne(t))).join('');
+  else {
+    h += V.bateau.map(x => ligne(x.t, equipier(x.t))).join('');
+    // ses propres sorties sur un autre bateau restent visibles, hors du bilan (28/12/2026)
+    for (const id of new Set(V.autres.map(x => x.bateau))) h += titre('Tes sorties sur ' + esc(window.BateauEcran.nomBateau(id))) + V.autres.filter(x => x.bateau === id).map(x => ligne(x.t, equipier(x.t))).join('');
+  }
+  if (BORD && distantes.length) h += titre('Reçues des autres téléphones') + distantes.map(t => ligne(t, equipier(t))).join('');
   if (TE.service()) {
     const c = window.Accord.choix(), CE = window.CarnetEcran, attente = new Set(trips.filter(TE.aEnvoyer).map(t => t.id).concat(CE.sortiesEnFile()));
     $('log-sub').textContent = c === 'oui' ? 'Traces gardées ici et dans le service privé' : 'Traces gardées sur ce téléphone';
@@ -794,7 +805,7 @@ async function openLog() {
     h = c ? h + carte : carte + h;   // pas encore répondu : en tête ; ensuite, en bas
   } else $('log-sub').textContent = 'Traces gardées sur ce téléphone';
   el.innerHTML = h;
-  el.querySelectorAll('.trip').forEach(b => b.onclick = () => openTrip(/^d:/.test(b.dataset.id) ? b.dataset.id : +b.dataset.id));
+  el.querySelectorAll('.trip').forEach(b => b.onclick = () => openTrip(cleSortie(b.dataset.id)));
   el.querySelectorAll('[data-accord]').forEach(b => b.onclick = () => repondre(b.dataset.accord));
   el.querySelectorAll('[data-donnees]').forEach(b => b.onclick = () => ouvrirDonnees('log'));
 }
@@ -810,10 +821,16 @@ function ouvrirDonnees(retour) {
 }
 $('bat-donnees').onclick = () => ouvrirDonnees('bat');
 let map2 = null, vue = null, affichees = [];   // affichees : la sortie ouverte, puis celles qu'on lui compare
-const sortieDe = id => /^d:/.test(id) ? DB.distante(id) : DB.get(id);
+// « d: » trace reçue, « s: » sortie reçue sans trace, sinon une sortie de ce téléphone
+const cleSortie = id => /^[ds]:/.test(id) ? id : +id, sortieDe = id => /^[ds]:/.test(id) ? DB.distante(id) : DB.get(id);
 // relevés du B&G d'une trace reçue : lus au premier affichage, puis gardés
-async function completer(t) { if (await window.TracesEcran.releves(t) && affichees.includes(t)) { vue && vue.montrer(affichees, true); if (affichees[0] === t && $('b-csv')) $('b-csv').disabled = false; } }
-function montrerTraces(garder) { if (vue) vue.montrer(affichees, garder); $('trip').hidden = affichees.length > 1; }
+async function completer(t) {
+  const lus = await window.TracesEcran.releves(t); if (!affichees.includes(t)) return;
+  if (lus) { montrerTraces(true); if (affichees[0] === t && $('b-csv')) $('b-csv').disabled = false; }
+  else if (affichees[0] === t && !aTrace(t) && !(t.ins && t.ins.length)) $('trip-vue').innerHTML = `<p class="note">${t.sid ? 'Relevés pas encore lus sur ce téléphone : rouvre cette sortie avec du réseau, ils y resteront ensuite.' : 'Sortie sans trace ni relevés du B&amp;G.'}</p>`;
+}
+const aTrace = t => !!t.pts && t.pts.length > 1;
+function montrerTraces(garder) { $('trip-carte').hidden = !affichees.some(aTrace); if (map2) map2.invalidateSize(); if (vue) vue.montrer(affichees, garder); $('trip').hidden = affichees.length > 1; }
 async function choisirComparee() {
   const l = (await DB.all()).concat(await DB.distantes()).filter(t => t.pts && t.pts.length > 1 && !affichees.some(a => a.id === t.id)).sort((x, y) => y.start - x.start);
   $('cmp-liste').innerHTML = l.length ? l.map(t => `<button class="ajout" data-id="${esc(t.id)}"><b>${esc(t.name)}</b><span>${dateTxt(t.start)} · ${hm(t.start)} · ${fr(t.stats.distanceNM, 1)} M${t.auteur ? ' · ' + esc(t.auteur) : ''}</span></button>`).join('') : '<p class="note">Aucune autre sortie à comparer.</p>';
@@ -823,29 +840,29 @@ $('cmp-fermer').onclick = () => { $('cmp').hidden = true; };
 $('cmp').addEventListener('click', async e => {
   if (e.target === $('cmp')) { $('cmp').hidden = true; return; }
   const b = e.target.closest('[data-id]'); if (!b) return; $('cmp').hidden = true;
-  const t = await sortieDe(/^d:/.test(b.dataset.id) ? b.dataset.id : +b.dataset.id); if (!t) return;
+  const t = await sortieDe(cleSortie(b.dataset.id)); if (!t) return;
   affichees.push(t); montrerTraces(true); completer(t);
 });
 async function openTrip(id) {
   const t = await sortieDe(id); if (!t) return;
   tab('trip');
   if (!map2 && window.L) { map2 = makeMap('map2'); vue = new TracesVue.Vue({ carte: map2, panneau: $('trip-vue'), ajouter: choisirComparee, retirer: x => { affichees = affichees.filter(a => a !== x); if (affichees.length === 1) openTrip(affichees[0].id); else montrerTraces(true); } }); }
-  if (map2) map2.invalidateSize();
   const etatRel = window.CarnetEcran ? window.CarnetEcran.etatSortie(t.id) : null;
   affichees = [t]; montrerTraces(false); $('v-trip').querySelector('.scroll').scrollTop = 0; completer(t);
   $('trip-date').textContent = dateTxt(t.start);
-  const s = t.stats;
+  const s = t.stats, nds = v => v == null ? '–' : fr(v, 1) + ' <small>nds</small>';
   $('trip').innerHTML = `<div style="font-size:20px;font-weight:600">${esc(t.name)}</div>
    <div class="grid">
     <div class="cell"><span>Distance</span><b>${fr(s.distanceNM, 2)} <small>M</small></b></div>
     <div class="cell"><span>Durée</span><b>${durTxt(s.durationS)}</b></div>
-    <div class="cell"><span>En mouvement</span><b>${durTxt(s.movingS)}</b></div>
-    <div class="cell"><span>Moyenne</span><b>${fr(s.avgKn || 0, 1)} <small>nds</small></b></div>
-    <div class="cell"><span>Pointe 30 s</span><b>${fr(s.peakKn || 0, 1)} <small>nds</small></b></div>
+    <div class="cell"><span>En mouvement</span><b>${s.movingS == null ? '–' : durTxt(s.movingS)}</b></div>
+    <div class="cell"><span>Moyenne</span><b>${nds(s.avgKn)}</b></div>
+    <div class="cell"><span>Pointe 30 s</span><b>${nds(s.peakKn)}</b></div>
     <div class="cell"><span>Départ</span><b>${hm(t.start)}</b></div>
    </div>
    ${t.gaps && t.gaps.length ? `<p class="warn">${t.gaps.length} interruption(s) de la trace, écran verrouillé.</p>` : ''}
-   <div class="btns"><button class="btn" id="b-gpx">Exporter en GPX</button><button class="btn" id="b-csv" ${t.ins && t.ins.length ? '' : 'disabled'}>Instruments (CSV)</button></div>
+   <div class="btns"><button class="btn" id="b-gpx" ${aTrace(t) ? '' : 'disabled'}>Exporter en GPX</button><button class="btn" id="b-csv" ${t.ins && t.ins.length ? '' : 'disabled'}>Instruments (CSV)</button></div>
+   ${t.sid && !aTrace(t) ? '<p class="note">Pas de trace reçue pour cette sortie : la carte apparaîtra ici si elle arrive.</p>' : ''}
    ${t.sid ? `<p class="note">Enregistrée par ${esc(t.auteur)}. Seul Jérémie peut l’effacer, depuis la console.</p>` : '<div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>'}
    <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone ?${window.TracesEcran.envoyee(t.id) || etatRel === 'envoyee' ? ' Ce qui est déjà parti reste dans le service privé : seul Jérémie peut l’effacer.' : ''}${window.Accord.donne() && window.TracesEcran.service() && (etatRel === 'attente' || etatRel === 'sautee' || window.TracesEcran.aEnvoyer(t)) ? ' Ce qui n’est pas encore parti ne partira plus.' : ''}</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
    ${t.sid ? '' : `<p class="dbg">${s.points} points gardés sur ${s.raw || '?'} reçus du GPS · ${s.rejected} écartés (imprécis ou sauts)</p>`}`;
@@ -861,7 +878,7 @@ async function openTrip(id) {
   if (t.sid) return;
   $('b-del').onclick = () => { $('del-confirm').hidden = false; };
   $('b-del-no').onclick = () => { $('del-confirm').hidden = true; };
-  $('b-del-yes').onclick = async () => { await DB.del(t.id); window.TracesEcran.supprimee(t); if (window.TracesEcran.service()) window.CarnetEcran.sortieSupprimee(t.id); bordEnvoi(); openLog(); };
+  $('b-del-yes').onclick = async () => { await DB.del(t.id); window.TracesEcran.supprimee(t); window.TracesEcran.synchro(true); if (window.TracesEcran.service()) window.CarnetEcran.sortieSupprimee(t.id); bordEnvoi(); openLog(); };
 }
 $('b-back').onclick = () => openLog();
 

@@ -104,7 +104,13 @@
       stats: { distanceNM: n(st.distanceNM), durationS: n(st.durationS), movingS: n(st.movingS), avgKn: n(st.avgKn), peakKn: n(st.peakKn) },
       pts: (l.pts || []).filter(p => Array.isArray(p) && isFinite(p[0]) && Math.abs(p[1]) <= 90 && Math.abs(p[2]) <= 180).map(p => [+p[0], +p[1], +p[2], p[3] == null ? null : +p[3]]) };
   }
+  // sortie du carnet dont la trace n'est pas là : ses mesures d'ensemble, sans positions ; ses relevés se lisent à la première ouverture
+  function duCarnet(l) {
+    const n = x => x != null && isFinite(+x) ? +x : 0;
+    return { id: 's:' + l.id, sid: l.id, appareil: l.appareil, auteur: l.auteur, bateau: l.bateau, name: l.nom, start: Date.parse(l.debut), end: Date.parse(l.fin), voilure: { ris: l.ris, genois: l.genois },
+      stats: { distanceNM: n(l.distance_nm), durationS: n(l.duree_s), movingS: null, avgKn: null, peakKn: null }, pts: [] };
+  }
 
-  const api = { COULEURS, MAX, CLASSES, classe, colonne, aDesReleves, mesuresA, positionA, vitesseGps, instantPres, troncons, minutes, memesConditions, versService, duService, distM };
+  const api = { COULEURS, MAX, CLASSES, classe, colonne, aDesReleves, mesuresA, positionA, vitesseGps, instantPres, troncons, minutes, memesConditions, versService, duService, duCarnet, distM };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Traces = api;
 })(typeof self !== 'undefined' ? self : this);

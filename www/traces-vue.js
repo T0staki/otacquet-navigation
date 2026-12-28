@@ -10,6 +10,8 @@
   const court = (s, tous) => { const d = new Date(s.start), j = d.getDate() + ' ' + MOIS[d.getMonth()]; return tous.some(x => x !== s && new Date(x.start).toDateString() === d.toDateString()) ? j + ' ' + heure(s.start) : j; };
   const depuis = ms => { const m = Math.floor(ms / 60000); return Math.floor(m / 60) + ' h ' + deux(m % 60); };
   const angle = a => a == null ? '–' : Math.abs(Math.round(a)) + '° ' + (a > 0 ? 'tribord' : a < 0 ? 'bâbord' : '');
+  // une sortie peut n'avoir que ses relevés du B&G : le temps se lit alors sur eux, sans carte
+  const tracee = s => !!s.pts && s.pts.length > 1, temps = s => tracee(s) ? s.pts : s.ins, debut = s => temps(s)[0][0], fin = s => temps(s)[temps(s).length - 1][0];
   const MESURES = ['stw', 'sog', 'tws', 'twa', 'xdr_heel', 'heading'];
 
   class Vue {
@@ -27,37 +29,38 @@
     }
     // garder : même cadrage et même instant (une sortie ajoutée ou retirée, des relevés arrivés)
     montrer(sorties, garder) {
-      this.sorties = sorties.filter(s => s.pts && s.pts.length > 1).slice(0, T.MAX);
+      this.sorties = sorties.filter(s => tracee(s) || (s.ins && s.ins.length > 1)).slice(0, T.MAX);
       if (!garder) { this.t = 0; this.mode = null; }
       this.t = Math.min(this.t, this.duree());
       this.conditions = this.sorties.some(T.aDesReleves) ? T.memesConditions(this.sorties) : [];
       this.dessiner(); this.cadrer();
     }
-    cadrer() { const l = this.sorties.flatMap(s => s.pts.map(p => [p[1], p[2]])); if (l.length) this.o.carte.fitBounds(L().latLngBounds(l), { padding: [22, 22], animate: false }); }
-    duree() { return Math.max(0, ...this.sorties.map(s => s.pts[s.pts.length - 1][0] - s.pts[0][0])); }
+    cadrer() { const l = this.sorties.filter(tracee).flatMap(s => s.pts.map(p => [p[1], p[2]])); if (l.length) this.o.carte.fitBounds(L().latLngBounds(l), { padding: [22, 22], animate: false }); }
+    duree() { return Math.max(0, ...this.sorties.map(s => fin(s) - debut(s))); }
     par() { return this.mode || (this.sorties.length > 1 ? 'sortie' : 'vitesse'); }
 
     dessiner() {
-      const S = this.sorties, plusieurs = S.length > 1, par = this.par(), g = this.calques; g.clearLayers();
+      const S = this.sorties, plusieurs = S.length > 1, carte = S.every(tracee), par = this.par(), g = this.calques; g.clearLayers();
       // un liseré blanc détache la trace des couleurs de la carte marine
-      for (const s of S) L().polyline(s.pts.map(p => [p[1], p[2]]), { color: '#FFFFFF', weight: 7, opacity: 0.9, interactive: false }).addTo(g);
+      for (const s of S.filter(tracee)) L().polyline(s.pts.map(p => [p[1], p[2]]), { color: '#FFFFFF', weight: 7, opacity: 0.9, interactive: false }).addTo(g);
       S.forEach((s, i) => {
+        if (!tracee(s)) return;
         if (par === 'sortie') { L().polyline(s.pts.map(p => [p[1], p[2]]), { color: T.COULEURS[i], weight: 4, interactive: false }).addTo(g); return; }
         for (const q of T.troncons(s)) L().polyline(q.ll, { color: q.k < 0 ? '#7B878C' : T.CLASSES[q.k][1], weight: 4, interactive: false }).addTo(g);
       });
       const bg = S.some(T.aDesReleves), pastille = i => `<i class="tv-pt" style="background:${T.COULEURS[i]}"></i>`;
-      const puces = plusieurs || this.o.ajouter ? `<div class="tv-puces">${plusieurs ? S.map((s, i) => `<span class="tv-puce">${pastille(i)}${esc(court(s, S))}<button type="button" data-tv="retirer" data-i="${i}" aria-label="Retirer ${esc(court(s, S))}">×</button></span>`).join('') : ''}${this.o.ajouter && S.length < T.MAX ? `<button type="button" class="tv-puce tv-plus" data-tv="ajouter">+ ${plusieurs ? 'Ajouter' : 'Comparer à une autre sortie'}</button>` : ''}</div>` : '';
-      const choix = `<div class="tv-seg" role="group" aria-label="Couleur de la trace">${[['vitesse', 'Couleur par vitesse'], ['sortie', plusieurs ? 'Une par sortie' : 'Une seule couleur']].map(([k, n]) => `<button type="button" data-tv="mode" data-v="${k}" aria-pressed="${par === k}">${n}</button>`).join('')}</div>`;
-      const legende = par === 'vitesse' ? `<div class="tv-leg"><span>${bg ? 'STW' : 'Vitesse sur le fond'} en nds</span>${T.CLASSES.map(c => `<span><i style="background:${c[1]}"></i>${c[2]}</span>`).join('')}</div>` : '';
+      const puces = carte && (plusieurs || this.o.ajouter) ? `<div class="tv-puces">${plusieurs ? S.map((s, i) => `<span class="tv-puce">${pastille(i)}${esc(court(s, S))}<button type="button" data-tv="retirer" data-i="${i}" aria-label="Retirer ${esc(court(s, S))}">×</button></span>`).join('') : ''}${this.o.ajouter && S.length < T.MAX ? `<button type="button" class="tv-puce tv-plus" data-tv="ajouter">+ ${plusieurs ? 'Ajouter' : 'Comparer à une autre sortie'}</button>` : ''}</div>` : '';
+      const choix = !carte ? '' : `<div class="tv-seg" role="group" aria-label="Couleur de la trace">${[['vitesse', 'Couleur par vitesse'], ['sortie', plusieurs ? 'Une par sortie' : 'Une seule couleur']].map(([k, n]) => `<button type="button" data-tv="mode" data-v="${k}" aria-pressed="${par === k}">${n}</button>`).join('')}</div>`;
+      const legende = carte && par === 'vitesse' ? `<div class="tv-leg"><span>${bg ? 'STW' : 'Vitesse sur le fond'} en nds</span>${T.CLASSES.map(c => `<span><i style="background:${c[1]}"></i>${c[2]}</span>`).join('')}</div>` : '';
       const max = Math.floor(this.duree() / 1000);
       this.o.panneau.innerHTML = `<div class="tv">${puces}${choix}${legende}
         <div class="tv-temps"><input type="range" data-tv="temps" min="0" max="${max}" step="5" value="${Math.round(this.t / 1000)}" aria-label="Temps depuis le départ"><b data-tv-t></b></div>
-        <p class="tv-note">${plusieurs ? 'Chaque point montre la position au même temps depuis le départ.' : 'Fais glisser, ou touche la trace, pour lire les mesures à cet instant.'}</p>
+        <p class="tv-note">${plusieurs ? 'Chaque point montre la position au même temps depuis le départ.' : carte ? 'Fais glisser, ou touche la trace, pour lire les mesures à cet instant.' : 'Fais glisser pour lire les mesures à cet instant.'}</p>
         <div data-tv-m></div>${this.blocConditions()}</div>`;
       this.instant();
     }
     toucher(ll) {
-      let best = null; for (const s of this.sorties) { const p = T.instantPres(s, ll.lat, ll.lng); if (!best || p.m < best.m) best = { m: p.m, dt: p.t - s.pts[0][0] }; }
+      let best = null; for (const s of this.sorties.filter(tracee)) { const p = T.instantPres(s, ll.lat, ll.lng); if (!best || p.m < best.m) best = { m: p.m, dt: p.t - s.pts[0][0] }; }
       if (!best) return;
       this.t = best.dt; const r = this.o.panneau.querySelector('[data-tv=temps]'); if (r) r.value = Math.round(this.t / 1000);
       this.instant();
@@ -67,11 +70,12 @@
       const S = this.sorties, P = this.o.panneau, el = P.querySelector('[data-tv-m]'); if (!el) return;
       this.points.clearLayers();
       const lues = S.map((s, i) => {
-        const t = s.pts[0][0] + this.t, p = T.positionA(s, Math.min(t, this.t >= this.duree() - 5000 && S.length === 1 ? s.pts[s.pts.length - 1][0] : t)); if (!p) return null;
+        const t = debut(s) + this.t; if (!tracee(s)) return t > fin(s) + 5000 ? null : T.mesuresA(s, t, MESURES);
+        const p = T.positionA(s, Math.min(t, this.t >= this.duree() - 5000 && S.length === 1 ? s.pts[s.pts.length - 1][0] : t)); if (!p) return null;
         L().circleMarker(p, { radius: 8, color: '#FFFFFF', weight: 3, fillColor: T.COULEURS[i], fillOpacity: 1, interactive: false }).addTo(this.points);
         const m = T.mesuresA(s, t, MESURES); if (m.sog == null) m.sog = T.vitesseGps(s, Math.min(t, s.pts[s.pts.length - 1][0])); return m;
       });
-      P.querySelector('[data-tv-t]').textContent = depuis(this.t) + (S.length === 1 ? ' · ' + heure(S[0].pts[0][0] + this.t) : '');
+      P.querySelector('[data-tv-t]').textContent = depuis(this.t) + (S.length === 1 ? ' · ' + heure(debut(S[0]) + this.t) : '');
       const nds = x => x == null ? '–' : fr(x, 1) + ' <small>nds</small>';
       if (S.length === 1) {
         const m = lues[0] || {}, c = (n, v) => `<div class="tv-case"><span>${n}</span><b>${v}</b></div>`;
