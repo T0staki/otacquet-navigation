@@ -49,8 +49,8 @@
     if (v === 'non' && avant === 'oui') LS.set('traces-retrait', '1'); else LS.set('traces-retrait', null);
     synchro(true);
   }
-  // sortie supprimée du téléphone : sa trace part aussi du service
-  function supprimee(t) { if (!S || !envoyees().includes(t.id)) return; noter('traces-envoyees', envoyees().filter(x => x !== t.id)); noter('traces-a-effacer', aEffacer().concat([new Date(t.start).toISOString()])); synchro(true); }
+  // sortie supprimée du téléphone : sa trace part aussi du service, même si la réponse à l'envoi s'était perdue (le service l'a, ce téléphone ne le sait pas)
+  function supprimee(t) { if (!S || (choix() !== 'oui' && !envoyees().includes(t.id))) return; noter('traces-envoyees', envoyees().filter(x => x !== t.id)); noter('traces-a-effacer', aEffacer().concat([new Date(t.start).toISOString()])); synchro(true); }
   // trace d'un autre téléphone : ses relevés du B&G sont dans la sortie du carnet qui commence au même instant
   async function releves(t) {
     if (!S || !t.sid || (t.ins && t.ins.length)) return false;
