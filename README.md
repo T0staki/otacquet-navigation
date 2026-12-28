@@ -3,7 +3,7 @@
 Navigation et journal de bord pour O'Tacquet (Bavaria 31 Cruiser), pensés pour l'iPhone tenu à la main. Trois formes d'un même code : le site web, l'appli iPhone O'Tacquet, et Bord, sa version simplifiée pour les autres équipiers.
 
 - **Trace** : enregistrement de la trace GPS, carte littorale SHOM/IGN (OpenStreetMap hors de sa couverture), distance en milles, durée, vitesse, moyenne, pointe sur 30 s, route fond.
-- **Journal** : sorties enregistrées sur le téléphone, cumul de la saison, export GPX. Chaque sortie se rouvre sur la carte, colorée selon la vitesse, avec les mesures à l'instant touché ; on en compare jusqu'à quatre.
+- **Journal** : sorties enregistrées sur le téléphone, cumul de la saison, export GPX. Chaque sortie se rouvre sur la carte, colorée selon la vitesse, avec les mesures à l'instant touché ; on en compare jusqu'à quatre. La carte de toutes les sorties s'ouvre sur une carte simple livrée avec l'appli, de Bréhat à Chausey et Guernesey ; la carte littorale prend le relais en zoomant. Pour revoir ses sorties, pas pour naviguer.
 - **Carte de toutes les traces** : en tête du Journal, toutes les traces en gris, celles qu'on choisit en bleu, sur quatre périodes au choix. Toucher une ligne de la liste ouvre la sortie ; toucher la trace ou la vignette la choisit.
 - **Sorties du bateau** (O'Tacquet) : le Journal réunit les sorties de tous les téléphones du bateau, avec ou sans trace, et un seul bilan de saison.
 
@@ -20,6 +20,8 @@ Le détail, avec ce que reçoivent la météo et les cartes : [Tes données](htt
 Sur iPhone : ouvrir le site dans Safari, puis Partager › Sur l'écran d'accueil. Pendant l'enregistrement, garder l'écran allumé : Safari coupe le GPS quand l'écran se verrouille.
 
 Tests : `npm test`.
+
+La carte simple (`www/carte-simple.js`) se recalcule avec `outillage/carte-simple/`. Ses données gardent leur licence : profondeurs EMODnet (DTM 2024), CC BY 4.0 ; trait de côte © les contributeurs d'OpenStreetMap, ODbL 1.0.
 
 ## Appli iPhone (Capacitor)
 

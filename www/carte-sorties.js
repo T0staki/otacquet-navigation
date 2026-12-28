@@ -59,18 +59,8 @@
   /* ---------- Affichage ---------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pluriel = (n, un, des) => n + ' ' + (n > 1 ? des : un);
-  // les traces non choisies : gros pointillés carrés, la même allure sur l'iPhone et le Mac (Jérémie, 28/12/2026 : on ne les voyait pas) ; VOILE : opacité du calque entier ; DOIGT : une trace se touche à 24 points d'écran près
-  const GRIS = { color: '#455058', weight: 3.5, dashArray: '3.5 2.5', lineCap: 'butt', smoothFactor: 1.5 }, VOILE = 0.8, BLEU = '#0A5FE0', DOIGT = 24;
-  /* Le fond : carte littorale SHOM et IGN (Géoplateforme, sans clé, niveaux 6 à 16), OpenStreetMap hors de sa couverture ; pâli par traces.css (.cs-fond).
-     Écran fin (iPhone, Mac) : images du niveau suivant, affichées moitié plus petites, donc nettes et à la même place ; au-delà du niveau 16, il n'y en a pas d'autres. */
-  const SHOM = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS&STYLE=normal&TILEMATRIXSET=PM_6_16&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
-  const finesse = ecran => ecran >= 2 ? { tileSize: 128, zoomOffset: 1, maxNativeZoom: 15 } : { maxNativeZoom: 16 };
-  function carteMarine(el, agrandir) {
-    const L = root.L, c = L.map(el, { zoomControl: !agrandir, attributionControl: true, zoomSnap: 0.25 }).setView([48.64, -2.25], agrandir ? 13 : 12);   // un quart de niveau : cadrage au plus près des traces
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(c);
-    L.tileLayer(SHOM, Object.assign({ minZoom: 6, maxZoom: 18, attribution: '© SHOM, © IGN' }, finesse(root.devicePixelRatio))).addTo(c);
-    return c;
-  }
+  // les traces non choisies : gros pointillés carrés gris moyen, la même allure sur l'iPhone et le Mac, sur la carte simple et sur la carte SHOM (choix de Jérémie, 28/12/2026) ; VOILE : opacité du calque entier ; DOIGT : une trace se touche à 24 points d'écran près
+  const GRIS = { color: '#5A646A', weight: 3.5, dashArray: '3.5 2.5', lineCap: 'butt', smoothFactor: 1.5 }, VOILE = 0.6, BLEU = '#0A5FE0', DOIGT = 24;
   const ICONES = { plein: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', fermer: '<path d="M6 6l12 12M18 6L6 18"/>', cadrer: '<circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>' };
   const icone = k => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[k]}</svg>`;
 
@@ -93,7 +83,9 @@
     }
     // la carte se crée une fois l'élément posé à l'écran : Leaflet a besoin de sa taille
     creer() {
-      const L = root.L, c = this.carte = carteMarine(this.el.querySelector('.cs-fond'), this.o.agrandir);
+      const L = root.L, c = this.carte = L.map(this.el.querySelector('.cs-fond'), { zoomControl: !this.o.agrandir, attributionControl: true, zoomSnap: 0.25 });   // un quart de niveau : cadrage au plus près des traces ; gardée aussitôt : si la suite échoue, l'hôte peut la détruire
+      c.setView([48.64, -2.25], this.o.agrandir ? 13 : 12); c.attributionControl.setPrefix('Pour revoir ses sorties, pas pour naviguer');
+      root.FondCarte.ensemble(c, root.CARTE_SIMPLE);   // la carte simple, puis la carte SHOM en zoomant
       const toile = (nom, z) => { c.createPane(nom).style.zIndex = z; c.getPane(nom).style.pointerEvents = 'none'; return L.canvas({ pane: nom, padding: 0.3 }); };
       this.grisToile = toile('cs-gris', 410); this.bleuToile = toile('cs-bleu', 420);   // deux toiles : choisir une trace ne redessine pas les deux cents autres
       c.getPane('cs-gris').style.opacity = VOILE;   // sur le calque entier : là où les traces se croisent, le gris ne s'assombrit pas
@@ -172,6 +164,6 @@
     }
   }
 
-  const api = { PERIODES, debutPeriode, filtrer, basculer, garder, gestes, alleger, boite, cadre, plusProche, finesse, periode, garderPeriode, Carte };
+  const api = { PERIODES, debutPeriode, filtrer, basculer, garder, gestes, alleger, boite, cadre, plusProche, periode, garderPeriode, Carte };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CarteSorties = api;
 })(typeof self !== 'undefined' ? self : this);
