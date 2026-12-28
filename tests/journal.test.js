@@ -42,7 +42,7 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
   const q = await journal(DEC, quatre, [], [], null, { sansReponse: true }); ok(q.startsWith('<div class="card carte-log" id="log-carte"></div><QUESTION>') && h.endsWith('<QUESTION>'), 'question de l’envoi sans réponse : juste sous la carte ; ensuite, en bas');
   // Bord (Jérémie, 28/12/2026) : la même carte, avec ses traces et celles reçues ; la question avant elle ; la liste et le bilan restent les siens
   const pere = (n, t, x) => so('d:' + n, t, 7, Object.assign({ sid: n, appareil: 'pere', auteur: 'Père (Bord)', pts: P }, x)), recues = [pere('x', Date.UTC(2026, 11, 22, 9)), pere('y', Date.UTC(2026, 2, 3, 9)), pere('z', Date.UTC(2026, 11, 23, 9), { bateau: 'swan' })];
-  const enBord = async (o, code) => { let r = null; const h = await journal(DEC, quatre, recues, [], code, Object.assign({ bord: true, surCarte: (l, note) => { r = { l, note }; } }, o)); return { h, carte: r && r.l.map(t => t.id).join(), note: r && r.note, place: o.place }; };
+  const enBord = async (o, code) => { let r = null; const h = await journal(DEC, quatre, o.sansRecues ? [] : recues, [], code, Object.assign({ bord: true, surCarte: (l, note) => { r = { l, note }; } }, o)); return { h, carte: r && r.l.map(t => t.id).join(), note: r && r.note, place: o.place }; };
   const toutId = x => [...x.matchAll(/ data-id="([^"]+)"/g)].map(m => m[1]).join(), CARTE = '<div class="card carte-log" id="log-carte"></div>';
   const essais = {
     'la question d’abord, la carte dessous': async c => (await enBord({ sansReponse: true }, c)).h.startsWith('<QUESTION>' + CARTE),
@@ -52,7 +52,8 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
     'le bilan reste le sien, quelle que soit la période': async c => { const b = await enBord({ periode: '3mois' }, c); return /<b>25,0<\/b><span>milles/.test(b.h) && /<b>3<\/b><span>sorties/.test(b.h); },
     'la ligne ouvre, la vignette choisit, reçues comprises ; hors de la carte, rien à choisir': async c => { const { h } = await enBord({}, c); return /<button class="trip-ouvrir" data-id="1">/.test(h) && /data-choisir="d:x"/.test(h) && /<button class="trip-ouvrir" data-id="d:x">/.test(h) && !/data-choisir="(2|d:z)"/.test(h) && /<button class="trip" data-id="d:z">/.test(h); },
     'la moyenne reste sur ses lignes': async c => /moy\. 5,0 nds/.test((await enBord({}, c)).h),
-    'accès retiré : c’est dit': async c => /n’est pas validé par Jérémie/.test((await enBord({ retire: true }, c)).note),
+    'accès retiré, traces reçues parties : c’est dit': async c => /n’est pas validé par Jérémie : seules ses propres traces/.test((await enBord({ retire: true, sansRecues: true }, c)).note),
+    'accès retiré, traces reçues encore là : on ne dit pas qu’elles sont parties': async c => { const n = (await enBord({ retire: true }, c)).note; return /n’est pas validé par Jérémie\.$/.test(n); },
     'sans réseau : c’est dit, et rien quand tout va bien': async c => /Sans réseau/.test((await enBord({ horsReseau: true }, c)).note) && (await enBord({}, c)).note === '',
     'carte en panne : la liste et la question restent, et c’est dit': async c => { const place = {}, b = await enBord({ panne: true, sansReponse: true, place }, c).catch(() => ({ h: '' })); return /n’a pas pu s’afficher/.test(place.innerHTML || '') && b.h.startsWith('<QUESTION>') && toutId(b.h).startsWith('1,2,3,4'); }
   };
@@ -64,7 +65,8 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
     'le bilan reste le sien, quelle que soit la période': ['TE.duBateau(trips, BORD ? [] : distantes, bat)', 'TE.duBateau(trips, distantes, bat)'],
     'la ligne ouvre, la vignette choisit, reçues comprises ; hors de la carte, rien à choisir': ['ligne(t, equipier(t), dessus(t))', 'ligne(t, equipier(t), true)'],
     'la moyenne reste sur ses lignes': ['une = BORD || !TE.service()', 'une = !TE.service()'],
-    'accès retiré : c’est dit': ['.membre === false', '.membre === null'],
+    'accès retiré, traces reçues parties : c’est dit': ['.membre === false', '.membre === null'],
+    'accès retiré, traces reçues encore là : on ne dit pas qu’elles sont parties': ['sorties.some(t => t.sid)', 'false'],
     'sans réseau : c’est dit, et rien quand tout va bien': ['navigator.onLine === false', 'navigator.onLine !== false'],
     'carte en panne : la liste et la question restent, et c’est dit': ['  catch (e) { oublierCarte();', '  catch (e) { throw e;']
   };
@@ -73,5 +75,24 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
     ok(await essais[n](CODE), 'Bord : ' + n); ok(la && (await essais[n](CODE.replace(a, () => b))) === false, 'contre-épreuve ' + (la ? 'vue' : 'introuvable') + ' : ' + n);
   }
   ok((await journal(DEC, [], [], [], null, { bord: true, surCarte: l => { lues = l; } })).includes('Aucune sortie enregistrée') && lues === null, 'Bord sans aucune sortie : pas de carte, la phrase d’accueil');
+  // la carte pour de vrai : placerEnsemble, oublierCarte et CarteSorties tels quels, dans une page et un Leaflet simulés qui comptent les cartes vivantes
+  const vraies = [prendre(/^function oublierCarte\([^]*?\n}\n/m, 'oublierCarte'), prendre(/^function placerEnsemble\([^]*?\n}\n/m, 'placerEnsemble'), prendre(/^function marquerChoisies\([^]*?\n}\n/m, 'marquerChoisies'), prendre(/^let ensemble = null;$/m, 'ensemble')].join('\n');
+  async function panne(code) {
+    const el = () => { const q = {}, e = { innerHTML: '', textContent: '', hidden: false, dataset: {}, style: {}, enfants: [], parentNode: null, classList: { toggle() {} }, addEventListener() {}, setAttribute() {}, appendChild(x) { x.remove(); x.parentNode = e; e.enfants.push(x); }, remove() { if (e.parentNode) e.parentNode.enfants = e.parentNode.enfants.filter(x => x !== e); e.parentNode = null; }, querySelectorAll: () => [], querySelector: x => q[x] || (q[x] = el()) }; return e; };
+    const vivantes = new Set(), page = {}, etat = { casse: false, refuse: false, trips: quatre }, $ = i => page[i] || (page[i] = el()), groupe = () => ({ addTo() { return this; }, clearLayers() {} });
+    const c = { console, setInterval() {}, addEventListener() {}, document: { addEventListener() {}, createElement: el }, localStorage: { getItem: () => null, setItem() {} }, $, tab() { page['log-carte'] = null; $('log-carte'); }, accent: () => '#fff', BORD: true, navigator: { onLine: true }, openTrip() {}, cleSortie: x => x, comparerSorties() {},
+      L: { canvas: o => o, layerGroup: groupe, polyline: () => ({ addTo() { if (etat.casse) throw new Error('mémoire'); } }) },
+      makeMap: () => { const p = {}, m = { options: {}, createPane: n => p[n] = { style: {} }, getPane: n => p[n], on() {}, dragging: { disable() {}, enable() {} }, invalidateSize() {}, fitBounds() {}, remove() { vivantes.delete(m); if (etat.refuse) throw new Error('déjà abîmée'); } }; vivantes.add(m); return m; },
+      DB: { all: async () => etat.trips.slice(), distantes: async () => [] }, BateauEcran: { bateau: () => 'b31', nom: () => 'Essai', nomBateau: x => x }, CarnetEcran: { service: () => ({ membre: true }), sortiesEnFile: () => [] }, Accord: { choix: () => null, carte: () => '<QUESTION>', donne: () => false } };
+    c.self = c.window = c; vm.createContext(c); for (const f of ['trace.js', 'traces.js', 'traces-ecran.js', 'carte-sorties.js']) vm.runInContext(lireF(f), c);
+    vm.runInContext('var J = self.Journal; TracesEcran.start({ service: { session: { uid: "moi" }, estMembre: async () => null }, pret: Promise.resolve(), DB, bord: true, bateau: () => "b31" });' + CODE + '\n' + code + ';self.openLog = openLog; self.choisir = id => ensemble.basculer(id);', c);
+    const barres = () => $('v-log').enfants.length, r = [], voir = async () => { await c.openLog(); r.push([vivantes.size, barres(), /n’a pas pu/.test($('log-carte').innerHTML), $('log').innerHTML.startsWith('<QUESTION>')].join()); };
+    await voir(); await voir(); c.choisir('1'); etat.casse = true; etat.trips = quatre.slice(1); await voir(); await voir(); await voir(); etat.refuse = true; await voir(); etat.refuse = etat.casse = false; await voir(); etat.trips = []; await voir(); return r.join(' ');
+  }
+  const attendu = '1,1,false,true 1,1,false,true 0,0,true,true 0,0,true,true 0,0,true,true 0,0,true,true 1,1,false,true 0,0,false,true', vu = await panne(vraies);
+  ok(vu === attendu, 'vraie carte : gardée d’un dessin à l’autre, détruite à chaque panne ou quand il n’y a plus rien, et refaite ensuite' + (vu === attendu ? '' : ' : ' + vu));
+  for (const [n, a, b] of [['carte oubliée sans être détruite', 'if (x.carte) x.carte.remove();', ''], ['barre de choix laissée à l’écran', 'x.barre.remove();', ''], ['refus de Leaflet non rattrapé', 'try { if (x.carte) x.carte.remove(); } catch (e) {}', 'if (x.carte) x.carte.remove();']]) {
+    const la = vraies.split(a).length === 2; let s = null; if (la) try { s = await panne(vraies.replace(a, () => b)); } catch (e) { s = 'arrêt : ' + e.message; } ok(la && s !== null && s !== attendu && (!/^arrêt/.test(s) || /déjà abîmée/.test(s)), 'contre-épreuve ' + (la ? 'vue' : 'introuvable') + ' : ' + n);
+  }
   console.log(faux ? faux + ' échec(s)' : 'tous les tests passent'); process.exit(faux ? 1 : 0);
 })().catch(e => { console.error('ÉCHEC', e); process.exit(1); });

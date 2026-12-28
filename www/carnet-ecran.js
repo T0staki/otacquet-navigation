@@ -43,7 +43,7 @@
     await pret;
     try {
       attente = !(await S.estMembre());
-      if (attente) { hors = false; return; }
+      if (attente) { hors = false; if (root.TracesEcran) root.TracesEcran.synchro(true); return; }   // téléphone retiré : les traces des autres partent tout de suite, sans attendre leur prochaine vérification
       for (const [id, v] of sautees) if (v === 'illisible') sautees.delete(id);
       let op;
       while ((op = file.find(aPartir))) {   // une sortie sans accord ou sautée ne bloque pas ce qui est derrière elle

@@ -7,7 +7,7 @@ const rep = (status, corps) => ({ ok: status < 300, status, json: async () => co
 const elements = () => { const l = {}; return id => l[id] || (l[id] = { hidden: false, textContent: '', innerHTML: '', value: '', classList: { contains: () => false, toggle() {} }, addEventListener() {}, querySelectorAll: () => [] }); };
 
 // un téléphone : ses réglages gardés (ls) et son Journal (trips) survivent d'une ouverture à l'autre, comme sur l'iPhone
-function ouvrir(tel) {
+function ouvrir(tel, faute) {
   const $ = elements(), c = { console, setTimeout, clearTimeout, setInterval() {}, addEventListener() {}, crypto: globalThis.crypto, Blob, URL,
     document: { addEventListener() {}, getElementById: $, querySelectorAll: () => [], visibilityState: 'visible' },
     localStorage: { getItem: k => k in tel.ls ? tel.ls[k] : null, setItem: (k, v) => { if (tel.plein) throw new Error('plein'); tel.ls[k] = String(v); }, removeItem: k => { delete tel.ls[k]; } },
@@ -21,8 +21,8 @@ function ouvrir(tel) {
     return rep(200, table === 'taches' ? [{ id: 'te', cle: 'trace-bg/enregistrement', titre: 'Enregistrer', genre: 'mesure', groupe: 'Toute la sortie', statut: 'a_faire', ordre: 1, cree_le: '1' }] : []);
   };
   vm.createContext(c);
-  for (const f of ['accord.js', 'carnet.js', 'carnet-ecran.js', 'traces.js', 'traces-ecran.js']) vm.runInContext(fs.readFileSync(path.join(www, f), 'utf8'), c);
-  const DB = { all: async () => tel.trips, get: async id => { if (tel.illisible === id) throw new Error('lecture du Journal'); return tel.trips.find(t => t.id === id); }, distantes: async () => [], oublier: async () => {}, garderDistante: async () => {} };
+  for (const f of ['accord.js', 'carnet.js', 'carnet-ecran.js', 'traces.js', 'traces-ecran.js']) { let code = fs.readFileSync(path.join(www, f), 'utf8'); if (faute && faute[0] === f) { assert.strictEqual(code.split(faute[1]).length, 2); code = code.replace(faute[1], () => faute[2]); } vm.runInContext(code, c); }
+  const DB = { all: async () => tel.trips, get: async id => { if (tel.illisible === id) throw new Error('lecture du Journal'); return tel.trips.find(t => t.id === id); }, distantes: async () => (tel.autres || []).slice(), oublier: async id => { tel.autres = tel.autres.filter(x => x.id !== id); }, garderDistante: async () => {} };
   c.CarnetEcran.start({ config: { url: 'https://x.test', cle: 'k' }, bord: true, bg: () => ({}), tab() {}, visible: () => false, sortie: DB.get });
   c.TracesEcran.start({ service: c.CarnetEcran.service(), pret: c.CarnetEcran.pret(), DB, bord: true, bateau: () => 'b31' });
   c.$ = $; c.sync = async () => { await c.CarnetEcran.synchro(); await c.TracesEcran.synchro(true); await pause(); };
@@ -38,6 +38,10 @@ const sortie = n => ({ id: n * 1e6, name: 'Essai ' + n, start: n * 1e6, end: n *
 const seuls = t => t.envois.filter(x => SEULS.includes(x)), combien = (t, x) => t.envois.filter(e => e === x).length;
 
 (async () => {
+  // retrait appris par le Carnet : les traces des autres partent aussitôt, sans attendre la vérification des traces (10 minutes) ; sans réseau, elles restent
+  const retrait = async faute => { const t = telephone({ autres: [], trips: [sortie(1)] }), c = ouvrir(t, faute); await pause(); await c.sync(); t.autres = [{ id: 'd:x', sid: 'x', appareil: 'v', start: 5e6, bateau: 'b31', stats: {}, pts: [] }];
+    t.membre = false; t.reseau = false; await c.CarnetEcran.synchro(); await pause(); const garde = t.autres.length; t.reseau = true; await c.CarnetEcran.synchro(); await pause(); return garde === 1 && t.autres.length === 0 && t.trips.length === 1; };
+  assert.strictEqual(await retrait(), true); assert.strictEqual(await retrait(['carnet-ecran.js', 'if (root.TracesEcran) root.TracesEcran.synchro(true); return;', 'return;']), false); dit('retrait appris par le Carnet : les traces des autres partent aussitôt (contre-épreuve vue)');
   // jamais répondu
   let t = telephone(), a = ouvrir(t); await pause();
   a.finir(sortie(1)); a.noter(); await a.suivre(); await a.sync();

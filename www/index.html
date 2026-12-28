@@ -845,10 +845,14 @@ async function openLog() {
 }
 /* Carte d'ensemble en haut du Journal (carte-sorties.js) : gardée d'un dessin du Journal à l'autre, avec son cadrage et sa sélection */
 let ensemble = null;
-function oublierCarte() { if (ensemble) ensemble.barre.remove(); ensemble = null; }   // plus rien à montrer, ou carte en panne : la suivante repart de l'état de départ
+// plus rien à montrer, ou carte en panne : la carte est détruite, la suivante repart de l'état de départ
+function oublierCarte() {
+  const x = ensemble; ensemble = null; if (!x) return;
+  x.barre.remove(); try { if (x.carte) x.carte.remove(); } catch (e) {}   // abîmée par la panne, elle peut refuser : elle est déjà oubliée
+}
 // Bord : ce qui peut manquer sur la carte, dit en une phrase
 function noteCarte(sorties) {
-  if (window.TracesEcran.service() && window.CarnetEcran.service().membre === false) return 'Ce téléphone n’est pas validé par Jérémie : seules ses propres traces sont là.';
+  if (window.TracesEcran.service() && window.CarnetEcran.service().membre === false) return 'Ce téléphone n’est pas validé par Jérémie' + (sorties.some(t => t.sid) ? '.' : ' : seules ses propres traces sont là.');   // les traces reçues sont en train de partir : ne pas dire qu'elles le sont déjà
   return navigator.onLine === false && window.CarteSorties.filtrer(sorties, window.CarteSorties.periode(), Date.now()).some(aTrace) ? 'Sans réseau, le fond de carte peut manquer.' : '';
 }
 function placerEnsemble(sorties, note) {
