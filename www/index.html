@@ -568,7 +568,8 @@ const DB = (() => {
     garderDistante: t => tx('distantes', 'readwrite', s => s.put(t)),
     oublier: id => tx('distantes', 'readwrite', s => s.delete(id)),
     releves: id => tx('releves', 'readonly', s => s.get(id)),
-    garderReleves: (id, r) => tx('releves', 'readwrite', s => s.put(r, id)),
+    // relevés arrivés tard : écrits seulement si la sortie est encore dans la liste (effacée du service, téléphone retiré entre-temps)
+    garderReleves: (id, r, encore) => tx('releves', 'readwrite', s => { if (encore()) s.put(r, id); }),
     trierReleves: ids => tx('releves', 'readwrite', s => { const q = s.getAllKeys(); q.onsuccess = () => { for (const k of q.result) if (!ids.includes(k)) s.delete(k); }; })
   };
 })();

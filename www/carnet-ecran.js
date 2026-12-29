@@ -134,7 +134,7 @@
   let AP = null;
   function apport() {
     const t = d.taches.find(x => x.id === ouverte), place = $('c-apport'), B = root.BateauEcran, id = t && place && B && B.sorties ? sortieDe(t, C.etat(t, d, fileVue())) : null;
-    if (!id || (B.lues() && !B.sorties().some(s => s.id === id))) return;   // effacée du service : pas de bloc
+    if (!id || (B.lues() && !B.sorties().some(s => s.id === id))) { if (place) { place.hidden = true; place.innerHTML = ''; } return; }   // effacée du service, téléphone retiré : pas de bloc
     AP = AP || root.ApportPolaire.lecteur({ sorties: B.sorties, releves: B.releves });
     place.hidden = false; place.innerHTML = '<span class="label">Apport à la polaire</span>' + AP.html(id, B.lues() === false);
     AP.preparer(id).then(c => { if (!c || ouverte !== t.id) return; apport(); if (AP.manque(id)) setTimeout(() => { if (ouverte === t.id) apport(); }, 31000); });   // sans réseau : réessayé tant que la tâche est ouverte

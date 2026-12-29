@@ -12,7 +12,7 @@ async function scenario(code) {
   const c = { console, Date, JSON, Math, Set, Object, Array, Error, encodeURIComponent, isFinite, setInterval() {}, addEventListener() {}, document: { addEventListener() {}, visibilityState: 'visible' },
     localStorage: { getItem: k => k in ls ? ls[k] : null, setItem: (k, v) => { ls[k] = String(v); }, removeItem: k => { delete ls[k]; } } };
   c.self = c; vm.createContext(c); vm.runInContext(lireF('accord.js'), c); vm.runInContext(code['traces.js'], c); vm.runInContext(code['traces-ecran.js'], c);
-  let membre = async () => true;
+  let membre = async () => true, partis = 0; c.BateauEcran = { oublier() { partis++; } };
   const sorties = [so('a', 'pere', 1, 'b31', 10), so('b', 'pere', 2, 'b31', 0), so('c', 'autre', 3, 'swan', 30), so('d', 'moi', 4, 'b31', 7), so('e', 'moi', 5, 'b31', 12), so('f', 'moi', 6, 'b31', 0), so('g', 'moi', 7, 'swan', 20)], traces = [];
   const S = { session: { uid: 'moi' }, estMembre: () => membre(), jeton: async () => 'j', appel: async (ch, o) => { envois.push(o.method); return { ok: true, status: 201 }; },
     lecture: async ch => { chemins.push(ch); const [t, q] = ch.split('?'), p = new URLSearchParams(q); let l = t === 'traces' ? traces : sorties; if (p.get('id')) l = l.filter(x => 'eq.' + x.id === p.get('id'));
@@ -38,7 +38,8 @@ async function scenario(code) {
   R['trace effacée dans la console : la sortie reste, sans carte'] = recues.has('s:a') && !recues.has('d:ta');
   membre = async () => { throw new Error('réseau'); }; await TE.synchro(true); await pause();
   R['sans réseau : tout ce qui est reçu reste'] = recues.size === 2;
-  membre = async () => false; await TE.synchro(true); await pause(); V = await vue();
+  const avant = partis; membre = async () => false; await TE.synchro(true); await pause(); V = await vue();
+  R['téléphone retiré : la liste et les relevés de l’onglet Bateau partent au même moment, pas avant'] = avant === 0 && partis > 0;
   R['téléphone retiré : il perd celles des autres, jamais les siennes'] = recues.size === 0 && ids(V.bateau) === '3 1' && trips.length === 5;
   recues.clear(); await TE.releves(a2); R['relevés lus trop tard : une sortie déjà oubliée n’est pas réécrite'] = recues.size === 0 && a2.ins.length === 2;
   R['rien n’est envoyé ni effacé au service'] = envois.length === 0;
@@ -58,6 +59,7 @@ const FAUTES = [
   ['aucun relevé téléchargé d’avance', 'duree_s,ris,genois&order', 'duree_s,ris,genois,ins_keys,ins&order'],
   ['la trace arrive : une seule ligne, avec sa carte et ses relevés déjà lus', 'if (avant) await o.DB.oublier(avant.id);', ''],
   ['trace effacée dans la console : la sortie reste, sans carte', "for (const g of gardees) if (!voulues", "for (const g of []) if (!voulues"],
+  ['téléphone retiré : la liste et les relevés de l’onglet Bateau partent au même moment, pas avant', 'if (membre === false) await oublierRecues();', 'if (membre === false) for (const g of await o.DB.distantes()) await o.DB.oublier(g.id);'],
   ['téléphone retiré : il perd celles des autres, jamais les siennes', 'for (const g of l) await o.DB.oublier(g.id);', ''],
 ];
 (async () => {

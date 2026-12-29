@@ -9,7 +9,7 @@
   const lu = k => { try { return JSON.parse(LS.get(k) || 'null'); } catch (e) { return null; } };
 
   let o = null, S = null, E = null, releves = null, bateaux = [], sorties = [], choix = null, edition = false, attendu = false, dessine = null;
-  let lues = null;   // la dernière liste des sorties reçue est gardée : la fiche, la polaire réelle et l'apport d'une sortie s'affichent sans réseau ; lues : null pas encore, true reçue, false service injoignable
+  let lus = {}, lues = null;   // la dernière liste des sorties reçue est gardée : la fiche, la polaire réelle et l'apport d'une sortie s'affichent sans réseau ; lues : null pas encore, true reçue, false service injoignable
   const apport = () => { if (root.CarnetEcran && root.CarnetEcran.apport) root.CarnetEcran.apport(); };
   const profil = () => lu('carnet-profil');   // { nom, bateau, envoye }
   // sans réseau au premier lancement : les bateaux connus des fiches
@@ -28,7 +28,7 @@
     try {
       const b = await S.lireBateaux(); if (b.length) { bateaux = b; LS.set('carnet-bateaux', JSON.stringify(b)); change = true; }
       sorties = await S.lireSorties(); lues = change = true; LS.set('carnet-sorties', JSON.stringify(sorties));
-      if (o.DB) o.DB.trierReleves(sorties.map(s => s.id)).catch(() => {});   // sortie effacée au service, ou téléphone retiré (liste vide) : ses relevés quittent ce téléphone
+      if (o.DB) o.DB.trierReleves(sorties.map(s => s.id)).catch(() => {});   // sortie effacée au service : ses relevés quittent ce téléphone
       apport();
       await envoyerProfil();
       const distant = await S.lireProfil(), local = profil();
@@ -38,6 +38,14 @@
       else if (!attendu) { attendu = true; edition = true; o.tab('bat'); }   // O'Tacquet, première fois : une seule demande
     } catch (e) { if (!lues) { lues = false; apport(); } }
     if (change || edition) dessiner();
+  }
+
+  // téléphone retiré dans la console : la liste des sorties et leurs relevés partent avec les traces reçues (traces-ecran.js) ; tout revient s'il est de nouveau validé
+  function oublier() {
+    if (!S) return;
+    const avant = sorties.length; sorties = []; lus = {}; lues = true; E.fen = {}; LS.set('carnet-sorties', '[]');
+    if (o.DB) o.DB.trierReleves([]).catch(() => {});
+    if (avant) { apport(); dessiner(); }
   }
 
   function dessinerProfil() {
@@ -82,10 +90,10 @@
     sorties = lu('carnet-sorties') || [];
     const lire = async id => {
       const g = o.DB && await o.DB.releves(id).catch(() => null); if (g) return g;
-      const r = await S.releves(id); if (r && o.DB) o.DB.garderReleves(id, r).catch(() => {});   // téléphone plein : relus au prochain lancement
+      const r = await S.releves(id); if (r && o.DB) o.DB.garderReleves(id, r, () => sorties.some(s => s.id === id)).catch(() => {});   // téléphone plein : relus au prochain lancement
       return r;
     };
-    const lus = {}; releves = id => lus[id] || (lus[id] = lire(id).catch(e => { delete lus[id]; throw e; }));   // relevés lus une seule fois, pour la fiche, la polaire réelle et l'apport d'une sortie
+    releves = id => lus[id] || (lus[id] = lire(id).catch(e => { delete lus[id]; throw e; }));   // relevés lus une seule fois, pour la fiche, la polaire réelle et l'apport d'une sortie
     const theme = () => root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches ? 'nuit' : 'jour';
     E = new root.FicheBateau.Ecran({
       flotte: root.OT_FLOTTE, bateaux: () => bateaux, sorties: () => sorties, releves, redessiner: dessiner,
@@ -109,5 +117,5 @@
   const nom = () => (profil() || {}).nom || null;
   const bateau = () => (profil() || {}).bateau || 'b31';
   const nomBateau = id => (bateaux.find(b => b.id === id) || {}).nom || id;
-  root.BateauEcran = { start, dessiner, nom, bateau, nomBateau, sorties: () => sorties, lues: () => lues, releves: id => releves(id) };
+  root.BateauEcran = { start, dessiner, oublier, nom, bateau, nomBateau, sorties: () => sorties, lues: () => lues, releves: id => releves(id) };
 })(typeof self !== 'undefined' ? self : this);

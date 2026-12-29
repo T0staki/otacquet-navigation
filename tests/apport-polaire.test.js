@@ -1,12 +1,20 @@
 /* Bloc « Apport à la polaire » (29/12/2026) : quelles sorties sont lues, quand le calcul est refait, ce qui s'affiche, et sa place dans le Carnet d'O'Tacquet. Le vrai calcul est
    privé : ici, un faux qui note ce qu'il reçoit. Aucune donnée réelle. Chaque faute remise dans le code doit être vue. */
 const fs = require('fs'), vm = require('vm'), path = require('path'), www = path.join(__dirname, '../www'), lire = f => fs.readFileSync(path.join(www, f), 'utf8');
-const CODE = Object.fromEntries(['apport-polaire.js', 'carnet.js', 'carnet-ecran.js', 'bateau-ecran.js'].map(f => [f, lire(f)])), X = '<img src=x onerror=alert(1)>', pause = () => new Promise(r => setTimeout(r, 15));
+const CODE = Object.fromEntries(['apport-polaire.js', 'carnet.js', 'carnet-ecran.js', 'bateau-ecran.js', 'index.html'].map(f => [f, lire(f)])), X = '<img src=x onerror=alert(1)>', pause = () => new Promise(r => setTimeout(r, 15));
 const J = n => new Date(Date.UTC(2026, 6, n, 10)).toISOString(), so = (id, n, o) => Object.assign({ id, bateau: 'b31', debut: J(n), nom: id, hors_polaire: null }, o);
 function resultat(o) {
   const cases = {}; for (const w of [6, 8, 10]) for (const a of [40, 90, 100]) cases[w + '/' + a] = { tws: w, twa: a, avant: 0, apres: 0, minutes: 0, etat: 'inchangée' };
   Object.assign(cases['10/90'], { avant: 60, apres: 85, minutes: 5, etat: 'fiable' }); Object.assign(cases['8/90'], { avant: 20, apres: 45, minutes: 3, etat: 'enrichie' });
   return Object.assign({ rien: null, minutes: 40, enregistrees: 90.4, avant: { total: 25, fiables: 7 }, apres: { total: 30, fiables: 8 }, enrichies: 2, cases, fiables: [cases['10/90']], aFaire: { bord: 'babord', cases: 5, twa: [100, 120], tws: [10, 15] } }, o);
+}
+// le stockage de l'appli, tel quel (index.html), sur un faux IndexedDB : « base » garde les relevés d'un lancement à l'autre
+function vraiDB(page, base, plein) {
+  class IDBRequest {} const c = { console, IDBRequest, indexedDB: { open(nom) { const r = new IDBRequest(), M = {}; setTimeout(() => {
+    r.result = { createObjectStore: n => { M[n] = nom === 'otacquet-releves' ? base : new Map(); }, transaction: n => { const t = {}; let rate = false; const q = v => { const x = new IDBRequest(); x.result = v; queueMicrotask(() => x.onsuccess && x.onsuccess()); return x; };
+      t.objectStore = () => ({ get: k => q(M[n].get(k)), getAllKeys: () => q([...M[n].keys()]), put: (v, k) => { if (plein()) rate = true; else M[n].set(k, v); return q(k); }, delete: k => { M[n].delete(k); return q(); } }); setTimeout(() => rate ? t.onabort() : t.oncomplete()); return t; } };
+    r.onupgradeneeded(); r.onsuccess(); }); return r; } } };
+  vm.createContext(c); return vm.runInContext(/const DB = (\(\(\) => \{[\s\S]*?\n\}\)\(\));/.exec(page)[1], c);
 }
 async function scenario(code) {
   const R = {}, recus = [], lus = []; let rendu = resultat(), panne = false, t = 1e12, lues = true;
@@ -59,10 +67,10 @@ async function scenario(code) {
   page = await ouvrir(true, 't'); R['Bord : ni bloc, ni lien vers la sortie demandé'] = /Enregistrer/.test(page) && !/c-apport/.test(page) && demandes.some(u => /actions\?select/.test(u)) && !demandes.some(u => /sortie_id/.test(u));
 
   // l'onglet Bateau : une sortie reçue ne change plus, ses relevés ne sont téléchargés qu'une fois ; un « lancement » = la page rechargée, le stockage du téléphone gardé
-  const base = new Map(), tel = [], mem = {}, DB = { releves: async id => base.get(id), garderReleves: async (id, r) => { if (plein) throw new Error('plein'); base.set(id, r); }, trierReleves: async ids => { for (const k of [...base.keys()]) if (!ids.includes(k)) base.delete(k); } }; let fiche = null, reseau = true, plein = false, ligne = [so('b', 5), so('a', 1)];
+  const base = new Map(), tel = [], mem = {}, DB = vraiDB(code['index.html'], base, () => plein); let fiche = null, lente = null, reseau = true, plein = false, ligne = [so('b', 5), so('a', 1)];
   const lancer = async () => { const w = { console, addEventListener() {}, localStorage: { getItem: k => k in mem ? mem[k] : null, setItem: (k, v) => { mem[k] = String(v); } }, document: { addEventListener() {}, visibilityState: 'visible', getElementById: () => ({ classList: { contains: () => false }, addEventListener() {} }) } }, net = v => async () => { if (!reseau) throw new Error('réseau'); return v(); };
     w.self = w; vm.createContext(w); Object.assign(w, { OT_FLOTTE: { fiches: { bateaux: {} } }, FicheBateau: { Ecran: class { constructor(o) { fiche = o; } } } }); mem['carnet-profil'] = JSON.stringify({ nom: 'E', bateau: 'b31', envoye: true }); vm.runInContext(code['bateau-ecran.js'], w);
-    w.BateauEcran.start({ DB, pret: Promise.resolve(), service: { lireBateaux: net(() => []), lireSorties: net(() => ligne), lireProfil: net(() => null), ecrireProfil: net(() => null), releves: id => net(() => { tel.push(id); return { ins_keys: ['stw'], ins: [[1, 5]] }; })() } }); await pause(); return w.BateauEcran; };
+    w.BateauEcran.start({ DB, pret: Promise.resolve(), service: { lireBateaux: net(() => []), lireSorties: net(() => ligne), lireProfil: net(() => null), ecrireProfil: net(() => null), releves: id => net(async () => { tel.push(id); if (lente) await lente; return { ins_keys: ['stw'], ins: [[1, 5]] }; })() } }); await pause(); return w.BateauEcran; };
   let B = await lancer(); await Promise.all(['a', 'b', 'a'].map(B.releves)); await pause(); B = await lancer(); const r1 = await B.releves('b'); await B.releves('a');
   R['relevés déjà lus : gardés sur le téléphone, un seul téléchargement par sortie'] = tel.join() === 'a,b' && r1.ins.length === 1;
   reseau = false; B = await lancer(); const L2 = A.lecteur({ sorties: B.sorties, releves: B.releves }); rendu = resultat(); await L2.preparer('b');
@@ -71,7 +79,12 @@ async function scenario(code) {
   base.delete('a'); B = await lancer(); const L3 = A.lecteur({ sorties: B.sorties, releves: B.releves }); await L3.preparer('b');
   R['sans réseau, une sortie manque : une phrase, aucun chiffre'] = L3.manque('b') && /pas encore lus/.test(L3.html('b')) && !/ap-cas/.test(L3.html('b'));
   reseau = true; plein = true; B = await lancer(); R['téléphone plein : lus quand même'] = await B.releves('a').then(r => r.ins.length === 1, () => false) && !base.has('a'); plein = false;
-  ligne = []; base.set('b', {}); B = await lancer(); R['sortie effacée ou téléphone retiré : ses relevés partent'] = base.size === 0 && B.sorties().length === 0;
+  // téléphone retiré, appli restée ouverte : tout part sans attendre la prochaine lecture de la liste, et rien ne revient après coup
+  base.clear(); B = await lancer(); await B.releves('b'); await pause(); const garde = base.size === 1 && JSON.parse(mem['carnet-sorties'] || '[]').length === 2; B.oublier(); await pause();
+  R['téléphone retiré : la liste et les relevés partent tout de suite'] = garde && base.size === 0 && mem['carnet-sorties'] === '[]' && B.sorties().length === 0;
+  B = await lancer(); let finir; lente = new Promise(r => { finir = r; }); const tard = B.releves('a'); await pause(); B.oublier(); finir(); lente = null; await tard; await pause();
+  R['relevés arrivés après le retrait : pas écrits'] = base.size === 0;
+  ligne = []; base.set('b', {}); B = await lancer(); R['sortie effacée du service : ses relevés partent'] = base.size === 0 && B.sorties().length === 0;
   return R;
 }
 const BE = 'bateau-ecran.js', A = 'apport-polaire.js', E = 'carnet-ecran.js', FAUTES = {
@@ -81,8 +94,10 @@ const BE = 'bateau-ecran.js', A = 'apport-polaire.js', E = 'carnet-ecran.js', FA
   'sans réseau, sorties déjà lues : le bloc complet': [BE, "sorties = lu('carnet-sorties') || [];", ''],
   'sans réseau : la fiche du bateau garde ses sorties': [BE, "LS.set('carnet-sorties', JSON.stringify(sorties));", ''],
   'sans réseau, une sortie manque : une phrase, aucun chiffre': [A, 'const r = await o.releves(x.id); if (!r)', 'const r = await o.releves(x.id).catch(() => ({ ins: [] })); if (!r)'],
-  'téléphone plein : lus quand même': [BE, 'o.DB.garderReleves(id, r).catch(() => {});', 'await o.DB.garderReleves(id, r);'],
-  'sortie effacée ou téléphone retiré : ses relevés partent': [BE, 'if (o.DB) o.DB.trierReleves', 'if (0) o.DB.trierReleves'],
+  'téléphone plein : lus quand même': [BE, 'o.DB.garderReleves(id, r, () => sorties.some(s => s.id === id)).catch(() => {});', 'await o.DB.garderReleves(id, r, () => true);'],
+  'téléphone retiré : la liste et les relevés partent tout de suite': [BE, 'if (o.DB) o.DB.trierReleves([]).catch(() => {});', ''],
+  'relevés arrivés après le retrait : pas écrits': ['index.html', 'if (encore()) s.put', 's.put'],
+  'sortie effacée du service : ses relevés partent': [BE, 'if (o.DB) o.DB.trierReleves(sorties', 'if (0) o.DB.trierReleves(sorties'],
   'sans le calcul privé, le bloc n’existe pas': [A, '!!(root.PolaireReelle && root.PolaireReelle.apport)', 'true'],
   'avant : seulement les sorties plus anciennes du même bateau, hors polaire écartées': [A, 'x.bateau === s.bateau && ', ''],
   'une sortie plus récente ne fait rien refaire': [A, ' && temps(x) < temps(s)', ''],

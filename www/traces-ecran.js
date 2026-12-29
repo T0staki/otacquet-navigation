@@ -53,8 +53,9 @@
     }
     recu = Date.now();
   }
-  // téléphone retiré dans la console (réponse claire du service, pas une absence de réseau) : les traces des autres quittent ce téléphone ; elles reviennent s'il est de nouveau validé
+  // téléphone retiré dans la console (réponse claire du service, pas une absence de réseau) : les traces des autres, la liste des sorties et leurs relevés quittent ce téléphone ; ils reviennent s'il est de nouveau validé
   async function oublierRecues() {
+    if (root.BateauEcran && root.BateauEcran.oublier) root.BateauEcran.oublier();
     const l = await o.DB.distantes(); recu = 0;
     for (const g of l) await o.DB.oublier(g.id);
     noter('traces-supprimees-service', []);
