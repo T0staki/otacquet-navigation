@@ -551,8 +551,9 @@ const DB = (() => {
     r.onupgradeneeded = () => creer(r.result);
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   })); };
-  const ici = base('otacquet-journal', d => { d.createObjectStore('trips', { keyPath: 'id' }); d.createObjectStore('live'); }), autres = base('otacquet-traces-recues', d => d.createObjectStore('distantes', { keyPath: 'id' }));
-  const tx = async (store, mode, fn) => { const d = await (store === 'distantes' ? autres : ici)(); return new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = t.onabort = () => rej(t.error); }); };   // onabort : téléphone plein, l'écriture est annulée sans autre signe
+  const ici = base('otacquet-journal', d => { d.createObjectStore('trips', { keyPath: 'id' }); d.createObjectStore('live'); }), autres = base('otacquet-traces-recues', d => d.createObjectStore('distantes', { keyPath: 'id' })),
+    lus = base('otacquet-releves', d => d.createObjectStore('releves'));   // relevés des sorties du service, déjà téléchargés (29/12/2026) : une sortie reçue ne change plus, inutile de la relire à chaque lancement
+  const tx = async (store, mode, fn) => { const d = await (store === 'distantes' ? autres : store === 'releves' ? lus : ici)(); return new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = t.onabort = () => rej(t.error); }); };   // onabort : téléphone plein, l'écriture est annulée sans autre signe
   return {
     put: trip => tx('trips', 'readwrite', s => s.put(trip)),
     del: id => tx('trips', 'readwrite', s => s.delete(id)),
@@ -565,7 +566,10 @@ const DB = (() => {
     // relevés lus pendant qu'elle est ouverte : écrits seulement si elle est encore gardée (trace arrivée, téléphone retiré entre-temps)
     completerDistante: t => tx('distantes', 'readwrite', s => { const q = s.get(t.id); q.onsuccess = () => { if (q.result) s.put(t); }; }),
     garderDistante: t => tx('distantes', 'readwrite', s => s.put(t)),
-    oublier: id => tx('distantes', 'readwrite', s => s.delete(id))
+    oublier: id => tx('distantes', 'readwrite', s => s.delete(id)),
+    releves: id => tx('releves', 'readonly', s => s.get(id)),
+    garderReleves: (id, r) => tx('releves', 'readwrite', s => s.put(r, id)),
+    trierReleves: ids => tx('releves', 'readwrite', s => { const q = s.getAllKeys(); q.onsuccess = () => { for (const k of q.result) if (!ids.includes(k)) s.delete(k); }; })
   };
 })();
 
@@ -1122,7 +1126,7 @@ bordEnvoi();
 /* ---------- Carnet de bord : seulement dans l'appli (adresse du service écrite à la compilation, jamais sur le site public) ---------- */
 if (window.CarnetEcran && window.CarnetEcran.start({ config: window.OT_CARNET, secret: NATIVE ? { lire: () => Bord.secretLire({ cle: 'carnet-session' }).then(r => r.valeur), ecrire: valeur => Bord.secretEcrire({ cle: 'carnet-session', valeur }) } : null, bord: BORD, natif: NATIVE && !BORD ? Bord : null, dictee: NATIVE ? Bord : null, surEnvoi: () => bordEnvoi(), sortie: id => DB.get(id), bg: () => mesuresBord(), tab, visible: () => $('v-car').classList.contains('on') })) { $('t-car').hidden = false; bordEnvoi();
   $('rec-notebtn').hidden = false; $('rec-notebtn').onclick = () => window.CarnetEcran.ouvrirNote();
-  if (window.BateauEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), config: window.OT_CARNET, bord: BORD, tab })) $('t-bat').hidden = false;
+  if (window.BateauEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), config: window.OT_CARNET, bord: BORD, tab, DB })) $('t-bat').hidden = false;
   window.TracesEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), DB, bord: BORD, bateau: () => window.BateauEcran.bateau() || 'b31', change: () => { if ($('v-log').classList.contains('on')) openLog(); } }); }
 window.__app = { DB, onPos: p => onPos(p), state: () => rec.state, stats: () => tr && tr.stats() };
 </script>

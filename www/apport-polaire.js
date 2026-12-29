@@ -18,13 +18,13 @@
       if (encours[id] === k || (l && l.cle === k && (l.apport || Date.now() - l.le < 30000))) return false;   // relevés illisibles : nouvel essai après 30 s
       encours[id] = k;
       try {
-        const S = await Promise.all([s].concat(avant(s)).map(async x => Object.assign({}, x, await o.releves(x.id))));
+        const S = await Promise.all([s].concat(avant(s)).map(async x => { const r = await o.releves(x.id); if (!r) throw new Error('relevés absents'); return Object.assign({}, x, r); }));   // une seule qui manque fausserait l'avant et l'après : pas de chiffres
         lus[id] = { cle: k, apport: root.PolaireReelle.apport(S, id) };
       } catch (e) { lus[id] = { cle: k, erreur: true, le: Date.now() }; }
       finally { delete encours[id]; }
       return true;
     }
-    return { preparer, html: id => { const s = o.sorties().find(x => x.id === id); return html(lus[id] || {}, s && s.hors_polaire); } };
+    return { preparer, manque: id => !!(lus[id] && lus[id].erreur), html: (id, injoignable) => { const s = o.sorties().find(x => x.id === id); return html(lus[id] || { erreur: !s && injoignable }, s && s.hors_polaire); } };
   }
 
   const PLUS = { 'autre jour': () => 'un autre jour de navigation', temps: m => min(m.minutes) + ' au total', bord: m => min(m.minutes) + ' ' + BORDS[m.bord], 'précision': () => 'des mesures plus régulières' };
@@ -53,7 +53,7 @@
   }
   function html(l, raison) {
     const a = l.apport;
-    if (!a) return `<p class="ap-note">${l.erreur ? 'Relevés illisibles : le service ne répond pas.' : 'Lecture des relevés…'}</p>`;
+    if (!a) return `<p class="ap-note">${l.erreur ? 'Relevés pas encore lus sur cet appareil : le réseau manque ou le service ne répond pas. Les chiffres s’afficheront dès qu’ils seront arrivés.' : 'Lecture des relevés…'}</p>`;
     if (a.rien) return `<p>${esc(RIEN[a.rien](a, String(raison || '').replace(/[.\s]+$/, '')))}</p>`;
     const plus = a.apres.fiables - a.avant.fiables, cas = (n, v, s) => `<div><span>${n}</span><b>${v}</b><span>${s}</span></div>`;
     return `<div class="apport"><div class="ap-cas">${cas('Minutes utiles', Math.round(a.minutes), 'sur ' + Math.round(a.enregistrees) + ' enregistrées')}${cas('Polaire acquise', `${a.avant.total} → ${a.apres.total} %`, a.enrichies + (a.enrichies > 1 ? ' cases enrichies' : ' case enrichie'))}${cas('Cases fiables', `${a.avant.fiables} → ${a.apres.fiables}`, plus > 0 ? plus + ' de plus' : plus < 0 ? -plus + ' de moins' : 'aucune de plus')}</div>

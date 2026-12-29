@@ -134,10 +134,10 @@
   let AP = null;
   function apport() {
     const t = d.taches.find(x => x.id === ouverte), place = $('c-apport'), B = root.BateauEcran, id = t && place && B && B.sorties ? sortieDe(t, C.etat(t, d, fileVue())) : null;
-    if (!id || !B.sorties().some(s => s.id === id)) return;
+    if (!id || (B.lues() && !B.sorties().some(s => s.id === id))) return;   // effacée du service : pas de bloc
     AP = AP || root.ApportPolaire.lecteur({ sorties: B.sorties, releves: B.releves });
-    place.hidden = false; place.innerHTML = '<span class="label">Apport à la polaire</span>' + AP.html(id);
-    AP.preparer(id).then(c => { if (c && ouverte === t.id) apport(); });
+    place.hidden = false; place.innerHTML = '<span class="label">Apport à la polaire</span>' + AP.html(id, B.lues() === false);
+    AP.preparer(id).then(c => { if (!c || ouverte !== t.id) return; apport(); if (AP.manque(id)) setTimeout(() => { if (ouverte === t.id) apport(); }, 31000); });   // sans réseau : réessayé tant que la tâche est ouverte
   }
   async function afficherPhotos() {
     for (const img of document.querySelectorAll('img[data-ph]')) {

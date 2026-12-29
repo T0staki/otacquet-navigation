@@ -9,6 +9,8 @@
   const lu = k => { try { return JSON.parse(LS.get(k) || 'null'); } catch (e) { return null; } };
 
   let o = null, S = null, E = null, releves = null, bateaux = [], sorties = [], choix = null, edition = false, attendu = false, dessine = null;
+  let gardees = [], lues = null;   // dernière liste des sorties reçue, gardée pour l'apport à la polaire sans réseau ; lues : null pas encore, true reçue, false service injoignable
+  const apport = () => { if (root.CarnetEcran && root.CarnetEcran.apport) root.CarnetEcran.apport(); };
   const profil = () => lu('carnet-profil');   // { nom, bateau, envoye }
   // sans réseau au premier lancement : les bateaux connus des fiches
   const secours = () => { const F = root.OT_FLOTTE; return Object.keys(F.fiches.bateaux).map(id => ({ id, nom: F.fiches.bateaux[id].nom, modele: F.fiches.bateaux[id].modele, port: F.fiches.bateaux[id].port, simulateur: true })); };
@@ -25,14 +27,16 @@
     let change = false;
     try {
       const b = await S.lireBateaux(); if (b.length) { bateaux = b; LS.set('carnet-bateaux', JSON.stringify(b)); change = true; }
-      sorties = await S.lireSorties(); change = true; if (root.CarnetEcran && root.CarnetEcran.apport) root.CarnetEcran.apport();
+      gardees = sorties = await S.lireSorties(); lues = change = true; LS.set('carnet-sorties', JSON.stringify(sorties));
+      if (o.DB) o.DB.trierReleves(sorties.map(s => s.id)).catch(() => {});   // sortie effacée au service, ou téléphone retiré (liste vide) : ses relevés quittent ce téléphone
+      apport();
       await envoyerProfil();
       const distant = await S.lireProfil(), local = profil();
       if (distant) { if (!local || local.nom !== distant.nom || local.bateau !== distant.bateau) { const nouveauBateau = local && local.bateau !== distant.bateau; LS.set('carnet-profil', JSON.stringify({ nom: distant.nom, bateau: distant.bateau, envoye: true })); if (nouveauBateau) { location.reload(); return; } } }
       else if (local) { LS.set('carnet-profil', JSON.stringify(Object.assign(local, { envoye: false }))); await envoyerProfil(); }   // identité nouvelle sur ce téléphone : le profil gardé la suit
       else if (o.bord && o.config.profil_bord) { LS.set('carnet-profil', JSON.stringify({ nom: o.config.profil_bord.nom, bateau: o.config.profil_bord.bateau, envoye: false })); await envoyerProfil(); root.OT_BATEAU = profil().bateau; }
       else if (!attendu) { attendu = true; edition = true; o.tab('bat'); }   // O'Tacquet, première fois : une seule demande
-    } catch (e) {}
+    } catch (e) { if (!lues) { lues = false; apport(); } }
     if (change || edition) dessiner();
   }
 
@@ -75,7 +79,13 @@
     o = c; S = c.service;
     bateaux = lu('carnet-bateaux') || secours();
     root.OT_BATEAU = (profil() || {}).bateau || root.OT_BATEAU;
-    const lus = {}; releves = id => lus[id] || (lus[id] = S.releves(id).catch(e => { delete lus[id]; throw e; }));   // relevés lus une seule fois, pour la fiche, la polaire réelle et l'apport d'une sortie
+    gardees = lu('carnet-sorties') || [];
+    const lire = async id => {
+      const g = o.DB && await o.DB.releves(id).catch(() => null); if (g) return g;
+      const r = await S.releves(id); if (r && o.DB) o.DB.garderReleves(id, r).catch(() => {});   // téléphone plein : relus au prochain lancement
+      return r;
+    };
+    const lus = {}; releves = id => lus[id] || (lus[id] = lire(id).catch(e => { delete lus[id]; throw e; }));   // relevés lus une seule fois, pour la fiche, la polaire réelle et l'apport d'une sortie
     const theme = () => root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches ? 'nuit' : 'jour';
     E = new root.FicheBateau.Ecran({
       flotte: root.OT_FLOTTE, bateaux: () => bateaux, sorties: () => sorties, releves, redessiner: dessiner,
@@ -99,5 +109,5 @@
   const nom = () => (profil() || {}).nom || null;
   const bateau = () => (profil() || {}).bateau || 'b31';
   const nomBateau = id => (bateaux.find(b => b.id === id) || {}).nom || id;
-  root.BateauEcran = { start, dessiner, nom, bateau, nomBateau, sorties: () => sorties, releves: id => releves(id) };
+  root.BateauEcran = { start, dessiner, nom, bateau, nomBateau, sorties: () => gardees, lues: () => lues, releves: id => releves(id) };
 })(typeof self !== 'undefined' ? self : this);
