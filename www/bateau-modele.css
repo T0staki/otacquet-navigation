@@ -1,0 +1,19 @@
+/* Tableau « bateau contre modèle », partagé par la console et O'Tacquet. La console suit son thème (data-theme), l'iPhone le réglage du téléphone. */
+.bm{--bm-moins:#0a6a8a;--bm-plus:#17733a;width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:15px;line-height:1.3;font-variant-numeric:tabular-nums}
+@media (prefers-color-scheme:dark){.bm{--bm-moins:#6cc6e6;--bm-plus:#7fd49a}}
+[data-theme=jour] .bm{--bm-moins:#0a6a8a;--bm-plus:#17733a}
+[data-theme=nuit] .bm{--bm-moins:#6cc6e6;--bm-plus:#7fd49a}
+.bm th,.bm td{padding:7px 6px;border:0;text-align:right;vertical-align:top;font-weight:400;font-size:15px;letter-spacing:0;text-transform:none;color:var(--ink)}
+.bm thead th{padding:4px 6px;font-size:13px;color:var(--ink2);vertical-align:bottom}
+.bm tr>:first-child{text-align:left;padding-left:0}
+.bm tr>:last-child{padding-right:0}
+.bm thead .bm-g{text-align:center;border-bottom:1px solid var(--line)}
+.bm tbody tr:not(:first-child)>*{border-top:1px solid var(--line)}
+.bm .bm-vent{padding-top:14px;font-size:14px;font-weight:600;color:var(--ink2)}
+.bm b{font-weight:600}
+.bm small{display:block;font-size:12px;color:var(--ink2)}
+.bm .bm-gris{color:var(--ink2)}
+.bm-a{width:18%}.bm-m{width:12%}.bm-e{width:18%}
+.bm.etroit .bm-a{width:31%}.bm.etroit .bm-e{width:24%}
+.bm-barre{display:block;height:4px;border-radius:2px;background:var(--bm-moins);margin:4px 0 0 auto}
+.bm-barre.plus{background:var(--bm-plus)}

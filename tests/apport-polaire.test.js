@@ -19,7 +19,7 @@ function vraiDB(page, base, plein) {
 async function scenario(code) {
   const R = {}, recus = [], lus = []; let rendu = resultat(), panne = false, t = 1e12, lues = true;
   const c = { console, setTimeout, clearTimeout, setInterval() {}, addEventListener() {}, crypto: globalThis.crypto, Blob, URL }, el = {}, ls = {}, $ = id => {
-    if (id === 'c-apport' && !/id="c-apport"/.test($('c-tache').innerHTML)) return null;
+    if ((id === 'c-apport' || id === 'c-modele') && !$('c-tache').innerHTML.includes(`id="${id}"`)) return null;
     return el[id] || (el[id] = { hidden: false, textContent: '', innerHTML: '', value: '', classList: { contains: k => id === 'v-tache' && k === 'on', toggle() {} }, addEventListener(n, f) { this[n] = f; }, querySelectorAll: () => [] }); };
   c.self = c; vm.createContext(c); c.Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(t); } static now() { return t; } };
   vm.runInContext(code['apport-polaire.js'], c); const A = c.ApportPolaire;
@@ -56,15 +56,18 @@ async function scenario(code) {
       Accord: { donne: () => true, parti() {}, choix: () => 'oui', premierPassage() {} }, BateauEcran: { nom: () => 'E', bateau: () => 'b31', sorties: () => liste, lues: () => lues, releves: async () => ({ ins_keys: [], ins: [] }) } });
     vm.runInContext(code['carnet.js'], c); vm.runInContext(code['carnet-ecran.js'], c); c.CarnetEcran.start({ config: { url: 'https://x.test', cle: 'k' }, bord, bg: () => ({}), tab() {}, visible: () => false, sortie: async () => null });
     await c.CarnetEcran.synchro(); await pause(); $('c-liste').click({ target: { closest: () => ({ dataset: { tache: id } }) } }); await pause(); return $('c-tache').innerHTML; };
-  recus.length = 0; let page = await ouvrir(false, 't'); const i = page.indexOf('id="c-apport"'), j = page.indexOf('Analyse de Claude'), bloc = $('c-apport');
+  c.BateauModele = { disponible: () => true, html: (s, etroit) => `<table>${s.id} ${s.nom} ${!!s.ins} ${etroit}</table>` };
+  recus.length = 0; let page = await ouvrir(false, 't'); const bm = $('c-modele'), ici = page.indexOf('id="c-modele"'); const i = page.indexOf('id="c-apport"'), j = page.indexOf('Analyse de Claude'), bloc = $('c-apport');
   R['O’Tacquet : le bloc est juste au-dessus de « Analyse de Claude »'] = i > 0 && j > i && !/<span class="label">/.test(page.slice(i, page.lastIndexOf('<span class="label">', j)));
+  R['O’Tacquet : le tableau bateau contre modèle est dans l’analyse, au-dessus du texte'] = ici > j && ici < page.indexOf('<p>Analyse</p>') && bm.hidden === false && bm.innerHTML === '<table>b b true true</table>';
   R['O’Tacquet : la sortie est celle de l’avis affiché'] = !!bloc && bloc.hidden === false && /Apport à la polaire/.test(bloc.innerHTML) && /ap-grille/.test(bloc.innerHTML) && recus.length === 1 && recus[0][1] === 'b';
-  page = await ouvrir(false, 't'); liste = [so('a', 1)]; page = await ouvrir(false, 't'); R['sortie effacée du service : pas de bloc'] = $('c-apport').innerHTML === '';
+  page = await ouvrir(false, 't'); liste = [so('a', 1)]; const avait = /<table>b/.test($('c-modele').innerHTML); c.BateauEcran.releves = async () => { throw new Error('refusé'); }; c.CarnetEcran.apport(); await pause();
+  R['sortie effacée du service, ou téléphone retiré : le tableau affiché part'] = avait && $('c-modele').innerHTML === '' && $('c-modele').hidden === true; page = await ouvrir(false, 't'); R['sortie effacée du service : pas de bloc'] = $('c-apport').innerHTML === '';
   liste = []; lues = false; page = await ouvrir(false, 't'); const sr = $('c-apport'); R['sans réseau ni liste gardée : une phrase, jamais un bloc vide'] = sr.hidden === false && /le réseau manque/.test(sr.innerHTML) && !/ap-grille|ap-cas/.test(sr.innerHTML);
   lues = null; page = await ouvrir(false, 't'); const vide = $('c-apport').innerHTML; lues = true; liste = [so('b', 5), so('a', 1)]; c.CarnetEcran.apport(); await pause();
   R['liste des sorties arrivée après la tâche : le bloc se remplit, le reste de la page ne bouge pas'] = /Lecture des relevés…/.test(vide) && /ap-grille/.test($('c-apport').innerHTML) && $('c-tache').innerHTML === page;
-  R['tâche sans sortie : pas de bloc'] = !/c-apport/.test(await ouvrir(false, 'p'));
-  page = await ouvrir(true, 't'); R['Bord : ni bloc, ni lien vers la sortie demandé'] = /Enregistrer/.test(page) && !/c-apport/.test(page) && demandes.some(u => /actions\?select/.test(u)) && !demandes.some(u => /sortie_id/.test(u));
+  R['tâche sans sortie : pas de bloc'] = !/c-apport/.test(await ouvrir(false, 'p')); R['tâche sans sortie : pas de tableau'] = !/c-modele/.test($('c-tache').innerHTML);
+  page = await ouvrir(true, 't'); R['Bord : ni bloc, ni lien vers la sortie demandé'] = /Enregistrer/.test(page) && !/c-apport|c-modele/.test(page) && demandes.some(u => /actions\?select/.test(u)) && !demandes.some(u => /sortie_id/.test(u));
 
   // l'onglet Bateau : une sortie reçue ne change plus, ses relevés ne sont téléchargés qu'une fois ; un « lancement » = la page rechargée, le stockage du téléphone gardé
   const base = new Map(), tel = [], mem = {}, DB = vraiDB(code['index.html'], base, () => plein); let fiche = null, lente = null, reseau = true, plein = false, ligne = [so('b', 5), so('a', 1)];
@@ -113,6 +116,9 @@ const BE = 'bateau-ecran.js', A = 'apport-polaire.js', E = 'carnet-ecran.js', FA
   'O’Tacquet : le bloc est juste au-dessus de « Analyse de Claude »': [E, '    if (sortieDe(t, e)) h +=', '    if (sortieDe(t, e)) h = h.replace(/^/, "") && h + \'<span class="label">Analyse de Claude</span>\' +'],
   'O’Tacquet : la sortie est celle de l’avis affiché': [E, 'x.id === e.verif.action_id', 'x.id'],
   'liste des sorties arrivée après la tâche : le bloc se remplit, le reste de la page ne bouge pas': [E, 'synchro, apport, ajouterSortie', 'synchro, apport: () => {}, ajouterSortie'],
+  'O’Tacquet : le tableau bateau contre modèle est dans l’analyse, au-dessus du texte': [E, 'BM.html(Object.assign({}, s, r), true)', 'BM.html(s)'],
+  'sortie effacée du service, ou téléphone retiré : le tableau affiché part': [E, "place.innerHTML = ''; } modele(null); return;", "place.innerHTML = ''; } modele(id); return;"],
+  'tâche sans sortie : pas de tableau': [E, "(sortieDe(t, e) ? '<div id=", "(true ? '<div id="],
   'tâche sans sortie : pas de bloc': [E, 'if (sortieDe(t, e)) h +=', 'if (!ctx.bord) h +='],
   'Bord : ni bloc, ni lien vers la sortie demandé': ['carnet.js', "(analyse ? ',sortie_id' : '')", "',sortie_id'"]
 };
