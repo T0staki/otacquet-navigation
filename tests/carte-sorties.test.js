@@ -41,6 +41,12 @@ for (const [n, f] of Object.entries(REGLES)) {
 }
 // l'état de départ (Jérémie, 28/12/2026) : « Toutes », rien de choisi, tout en gris, cadré sur toutes les traces ; et le retour à cet état
 const { SEUIL } = require('../www/fond-carte.js');
+// le vrai fond de carte, pour un écran donné : son seuil et son dernier niveau d'images
+function fondReel(ecran) {
+  const rien = () => ({ addTo() { return this; } }), TileLayer = { extend: x => function (a, o) { return Object.assign(this, x, { o, addTo() { return this; } }); } }, m = { exports: {} };
+  new Function('module', 'self', fs.readFileSync(path.join(www, 'fond-carte.js'), 'utf8'))(m, { devicePixelRatio: ecran, L: { TileLayer, canvas: rien, polygon: rien, rectangle: rien, polyline: rien, marker: rien, divIcon: rien } });
+  return m.exports.ensemble({ createPane: () => ({ style: {} }) }, require('../www/carte-simple.js'));
+}
 function essaiCarte(code) {
   let mention = '', naissance = null, niveau = 12.5, seuil = null; const faits = [], marges = [], fond = { ouvertA: z => { faits.push('seuil ' + z); const change = z !== seuil; seuil = z; return change; } };
   const el = () => { const q = {}, e = { innerHTML: '', textContent: '', hidden: false, dataset: {}, style: {}, classList: { toggle() {} }, addEventListener() {}, setAttribute() {}, appendChild() {}, querySelectorAll: () => [], querySelector: x => q[x] || (q[x] = el()) }; return e; };
@@ -57,7 +63,9 @@ function essaiCarte(code) {
   r['la carte naît sur la carte simple : aucune image SHOM demandée avant le cadrage'] = naissance < SEUIL;
   r['à l’ouverture, le fond connaît le niveau avant le cadrage : aucune image demandée entre les deux'] = faits.join() === 'seuil 12.5,cadre refait' && marges.join() === 'false,36,36';
   faits.length = 0; C.basculer('a'); C.basculer('a'); r['choisir une sortie ne déplace pas la carte et ne change pas le fond'] = !faits.length;
-  C.agir('cadrer'); const pareil = faits.splice(0).join(); niveau = 18; C.agir('cadrer'); r['bouton de recadrage : fond redessiné seulement si le niveau change, jamais au-delà du niveau 15'] = pareil === 'seuil 12.5,cadre' && faits.splice(0).join() === 'seuil 15,cadre refait';
+  C.agir('cadrer'); const pareil = faits.splice(0).join(); niveau = 11; C.agir('cadrer'); r['bouton de recadrage : fond redessiné seulement si le niveau change'] = pareil === 'seuil 12.5,cadre' && faits.splice(0).join() === 'seuil 11,cadre refait';
+  const permis = [...Array(61)].map((_, i) => 3 + i / 4).concat(Infinity).map(n => { niveau = n; faits.length = 0; C.agir('cadrer'); return +faits[0].slice(6); });
+  r['le SHOM revient toujours en zoomant : le seuil ne dépasse jamais le dernier niveau d’images, écran fin ou ordinaire, même pour un point unique'] = [1, 2, 3].every(e => { const f = fondReel(e); return permis.every(n => { f.ouvertA(n); return f.seuil <= f.o.maxNativeZoom && f.seuil > Math.round(n); }); }); niveau = 12.5;
   C.basculer('a'); C.basculer('b'); r['deux choisies : en bleu, les trois grises restent derrière'] = bleus() === 4 && groupes[0].length === 3 && !C.barre.hidden;
   cadres.length = 0; C.agir('vider'); r['tout désélectionner : l’état de départ'] = !bleus() && C.barre.hidden && cadres.pop() === tout;
   C.basculer('a'); C.agrandir(true); C.agir('vider'); r['« Désélectionner » ne ferme pas le plein écran'] = C.plein; C.basculer('a'); C.depart(); r['rouvrir l’écran : plein écran fermé, rien de choisi'] = !C.plein && !C.sel.length;
@@ -66,7 +74,8 @@ function essaiCarte(code) {
   return r;
 }
 const FAUTES_CARTE = { 'à l’ouverture, le fond connaît le niveau avant le cadrage : aucune image demandée entre les deux': ['[MARGE * 2, MARGE * 2]', '[MARGE, MARGE]'], 'choisir une sortie ne déplace pas la carte et ne change pas le fond': ['choisir(ids) {', 'choisir(ids) { this.cadrer();'],
-  'bouton de recadrage : fond redessiné seulement si le niveau change, jamais au-delà du niveau 15': ['reset: change', 'reset: true'], 'changer de période : le fond suit le nouveau cadrage': ['|| this.vue !== periode()', ''],
+  'le SHOM revient toujours en zoomant : le seuil ne dépasse jamais le dernier niveau d’images, écran fin ou ordinaire, même pour un point unique': ['PRES = 14', 'PRES = 15'],
+  'bouton de recadrage : fond redessiné seulement si le niveau change': ['reset: change', 'reset: true'], 'changer de période : le fond suit le nouveau cadrage': ['|| this.vue !== periode()', ''],
   'la carte naît sur la carte simple : aucune image SHOM demandée avant le cadrage': ['c.setView([48.64, -2.25], 10)', 'c.setView([48.64, -2.25], 13)'], 'traces non choisies : pointillés carrés gris, voile sur le calque entier': ['weight: 3.5, dashArray', 'weight: 1.5, dashArray'], 'le fond de la carte d’ensemble, et sa mention': ["setPrefix('Pour", "setPrefix('"],
   'à l’ouverture : « Toutes », trois traces grises, rien de choisi, cadré sur toutes': ["let choisie = 'tout'", "let choisie = root.localStorage.getItem('p')"], 'deux choisies : en bleu, les trois grises restent derrière': ['this.bleu.clearLayers();', 'this.bleu.clearLayers(); this.gris.clearLayers();'],
   'tout désélectionner : l’état de départ': ['{ this.choisir([]); this.cadrer(); }', '{ this.choisir([]); }'], '« Désélectionner » ne ferme pas le plein écran': ['{ this.choisir([]); this.cadrer(); }', '{ this.agrandir(false); this.choisir([]); }'],

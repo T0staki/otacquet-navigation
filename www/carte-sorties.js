@@ -59,8 +59,8 @@
   /* ---------- Affichage ---------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pluriel = (n, un, des) => n + ' ' + (n > 1 ? des : un);
-  // les traces non choisies : gros pointillés carrés gris moyen, la même allure sur l'iPhone et le Mac, sur la carte simple et sur la carte SHOM (choix de Jérémie, 28/12/2026) ; VOILE : opacité du calque entier ; DOIGT : une trace se touche à 24 points d'écran près ; MARGE, PRES : cadrage sur les traces, bord en points d'écran et niveau le plus proche
-  const GRIS = { color: '#5A646A', weight: 3.5, dashArray: '3.5 2.5', lineCap: 'butt', smoothFactor: 1.5 }, VOILE = 0.6, BLEU = '#0A5FE0', DOIGT = 24, MARGE = 18, PRES = 15;
+  // les traces non choisies : gros pointillés carrés gris moyen, la même allure sur l'iPhone et le Mac, sur la carte simple et sur la carte SHOM (choix de Jérémie, 28/12/2026) ; VOILE : opacité du calque entier ; DOIGT : une trace se touche à 24 points d'écran près ; MARGE, PRES : cadrage sur les traces, bord en points d'écran et niveau le plus proche : 14, car il faut un cran de plus pour revoir le SHOM, dont les images s'arrêtent au niveau 15 sur un écran fin
+  const GRIS = { color: '#5A646A', weight: 3.5, dashArray: '3.5 2.5', lineCap: 'butt', smoothFactor: 1.5 }, VOILE = 0.6, BLEU = '#0A5FE0', DOIGT = 24, MARGE = 18, PRES = 14;
   const ICONES = { plein: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', fermer: '<path d="M6 6l12 12M18 6L6 18"/>', cadrer: '<circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>' };
   const icone = k => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[k]}</svg>`;
 
