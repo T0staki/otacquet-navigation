@@ -59,14 +59,15 @@ async function scenario(code) {
   page = await ouvrir(true, 't'); R['Bord : ni bloc, ni lien vers la sortie demandé'] = /Enregistrer/.test(page) && !/c-apport/.test(page) && demandes.some(u => /actions\?select/.test(u)) && !demandes.some(u => /sortie_id/.test(u));
 
   // l'onglet Bateau : une sortie reçue ne change plus, ses relevés ne sont téléchargés qu'une fois ; un « lancement » = la page rechargée, le stockage du téléphone gardé
-  const base = new Map(), tel = [], mem = {}, DB = { releves: async id => base.get(id), garderReleves: async (id, r) => { if (plein) throw new Error('plein'); base.set(id, r); }, trierReleves: async ids => { for (const k of [...base.keys()]) if (!ids.includes(k)) base.delete(k); } }; let reseau = true, plein = false, ligne = [so('b', 5), so('a', 1)];
+  const base = new Map(), tel = [], mem = {}, DB = { releves: async id => base.get(id), garderReleves: async (id, r) => { if (plein) throw new Error('plein'); base.set(id, r); }, trierReleves: async ids => { for (const k of [...base.keys()]) if (!ids.includes(k)) base.delete(k); } }; let fiche = null, reseau = true, plein = false, ligne = [so('b', 5), so('a', 1)];
   const lancer = async () => { const w = { console, addEventListener() {}, localStorage: { getItem: k => k in mem ? mem[k] : null, setItem: (k, v) => { mem[k] = String(v); } }, document: { addEventListener() {}, visibilityState: 'visible', getElementById: () => ({ classList: { contains: () => false }, addEventListener() {} }) } }, net = v => async () => { if (!reseau) throw new Error('réseau'); return v(); };
-    w.self = w; vm.createContext(w); Object.assign(w, { OT_FLOTTE: { fiches: { bateaux: {} } }, FicheBateau: { Ecran: class {} } }); mem['carnet-profil'] = JSON.stringify({ nom: 'E', bateau: 'b31', envoye: true }); vm.runInContext(code['bateau-ecran.js'], w);
+    w.self = w; vm.createContext(w); Object.assign(w, { OT_FLOTTE: { fiches: { bateaux: {} } }, FicheBateau: { Ecran: class { constructor(o) { fiche = o; } } } }); mem['carnet-profil'] = JSON.stringify({ nom: 'E', bateau: 'b31', envoye: true }); vm.runInContext(code['bateau-ecran.js'], w);
     w.BateauEcran.start({ DB, pret: Promise.resolve(), service: { lireBateaux: net(() => []), lireSorties: net(() => ligne), lireProfil: net(() => null), ecrireProfil: net(() => null), releves: id => net(() => { tel.push(id); return { ins_keys: ['stw'], ins: [[1, 5]] }; })() } }); await pause(); return w.BateauEcran; };
   let B = await lancer(); await Promise.all(['a', 'b', 'a'].map(B.releves)); await pause(); B = await lancer(); const r1 = await B.releves('b'); await B.releves('a');
   R['relevés déjà lus : gardés sur le téléphone, un seul téléchargement par sortie'] = tel.join() === 'a,b' && r1.ins.length === 1;
   reseau = false; B = await lancer(); const L2 = A.lecteur({ sorties: B.sorties, releves: B.releves }); rendu = resultat(); await L2.preparer('b');
   R['sans réseau, sorties déjà lues : le bloc complet'] = B.lues() === false && /ap-grille/.test(L2.html('b'));
+  R['sans réseau : la fiche du bateau garde ses sorties'] = fiche.sorties().map(s => s.id).join() === 'b,a';
   base.delete('a'); B = await lancer(); const L3 = A.lecteur({ sorties: B.sorties, releves: B.releves }); await L3.preparer('b');
   R['sans réseau, une sortie manque : une phrase, aucun chiffre'] = L3.manque('b') && /pas encore lus/.test(L3.html('b')) && !/ap-cas/.test(L3.html('b'));
   reseau = true; plein = true; B = await lancer(); R['téléphone plein : lus quand même'] = await B.releves('a').then(r => r.ins.length === 1, () => false) && !base.has('a'); plein = false;
@@ -77,7 +78,8 @@ const BE = 'bateau-ecran.js', A = 'apport-polaire.js', E = 'carnet-ecran.js', FA
   'sortie effacée du service : pas de bloc': [E, '(B.lues() && !B.sorties().some(s => s.id === id))', 'false'],
   'sans réseau ni liste gardée : une phrase, jamais un bloc vide': [E, 'AP.html(id, B.lues() === false)', 'AP.html(id)'],
   'relevés déjà lus : gardés sur le téléphone, un seul téléchargement par sortie': [BE, 'if (g) return g;', ''],
-  'sans réseau, sorties déjà lues : le bloc complet': [BE, "gardees = lu('carnet-sorties') || [];", ''],
+  'sans réseau, sorties déjà lues : le bloc complet': [BE, "sorties = lu('carnet-sorties') || [];", ''],
+  'sans réseau : la fiche du bateau garde ses sorties': [BE, "LS.set('carnet-sorties', JSON.stringify(sorties));", ''],
   'sans réseau, une sortie manque : une phrase, aucun chiffre': [A, 'const r = await o.releves(x.id); if (!r)', 'const r = await o.releves(x.id).catch(() => ({ ins: [] })); if (!r)'],
   'téléphone plein : lus quand même': [BE, 'o.DB.garderReleves(id, r).catch(() => {});', 'await o.DB.garderReleves(id, r);'],
   'sortie effacée ou téléphone retiré : ses relevés partent': [BE, 'if (o.DB) o.DB.trierReleves', 'if (0) o.DB.trierReleves'],

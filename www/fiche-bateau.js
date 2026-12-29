@@ -27,9 +27,9 @@
     </svg>`;
   }
 
-  // o : flotte, bateaux() (tous, dans l'ordre), sorties() (sans relevés), releves(id) → promesse, redessiner(), theme() → 'nuit' | 'jour', exporter (facultatif)
+  // o : flotte, bateaux() (tous, dans l'ordre), sorties() (sans relevés), releves(id) → promesse, redessiner(), theme() → 'nuit' | 'jour', visible() → l'écran est affiché, exporter (facultatif)
   class Ecran {
-    constructor(o) { this.o = o; this.F = o.flotte; this.vents = [6, 10, 15, 20]; this.surimp = null; this.polaires = {}; this.fen = {}; this.prepare = false; }
+    constructor(o) { this.o = o; this.F = o.flotte; this.vents = [6, 10, 15, 20]; this.surimp = null; this.polaires = {}; this.fen = {}; this.rate = {}; this.prepare = false; }
     fiche(id) { return this.F.fiches.bateaux[id] || null; }
     rang(id) { return this.o.bateaux().findIndex(b => b.id === id); }
     dot(id) { const r = this.rang(id); return `<span class="fb-dot${r >= 0 && r < 2 ? ' b' + (r + 1) : ''}"></span>`; }
@@ -74,6 +74,10 @@
       if (this.surimp) return this.surimp.map(id => dispo.find(s => s.id === id)).filter(Boolean);
       return bs.map(b => dispo.find(s => s.bateau === b.id && !s.hors_polaire)).filter(Boolean);   // hors_polaire : voilure qu'aucun modèle ne représente (spi seul…)
     }
+    // fenêtres stables d'une sortie, comptées par la polaire réelle, au vent de 10 m du modèle
+    fenetres(s, r) { const PR = root.PolaireReelle; if (!r) throw new Error('relevés absents'); return PR ? root.Polaire.a10m(s.bateau, PR.fenetres(PR.lignes(Object.assign({}, r, { id: s.id })))) : []; }
+    // une sortie pas encore lue fausserait les écarts : la phrase à montrer à leur place, ou rien si tout est lu
+    attente(l) { const m = l.filter(s => !this.fen[s.id]); return !m.length ? '' : m.some(s => this.rate[s.id]) ? root.ApportPolaire.ILLISIBLES : 'Lecture des relevés…'; }
     fenDe(l) { return l.flatMap(s => this.fen[s.id] || []); }
     polaire(bs) {
       const P = root.Polaire, sim = bs.filter(b => b.simulateur);
@@ -85,8 +89,8 @@
       const av = prets.some(b => b.id === 'b31') ? this.F.avalon || null : null, version = this.polaires[prets[0].id].mod.version;
       const dispo = this.o.sorties().filter(s => bs.some(b => b.id === s.bateau)), choisies = this.sortiesSurimp(bs);
       const proche = tws => this.vents.some(w => Math.abs(w - tws) <= 1.5);
-      let cachees = 0;
-      const mesures = choisies.flatMap((s, i) => P.pointsMesures(this.fen[s.id] || []).filter(m => proche(m.tws) || (cachees++, false)).map(m => Object.assign(m, { forme: P.FORMES[i], nom: esc(s.nom) })));
+      let cachees = 0; const lecture = this.attente(choisies.filter(s => sim.some(b => b.id === s.bateau)));
+      const mesures = (lecture ? [] : choisies).flatMap((s, i) => P.pointsMesures(this.fen[s.id] || []).filter(m => proche(m.tws) || (cachees++, false)).map(m => Object.assign(m, { forme: P.FORMES[i], nom: esc(s.nom) })));
       const trait = (c, tiret) => `<svg width="24" height="4" aria-hidden="true"><path d="M0 2h24" stroke="${c}" stroke-width="2"${tiret ? ' stroke-dasharray="4 4"' : ''}/></svg>`;
       const forme = f => `<svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">${P.marque(f, 0, 0, 4.5, 'fill="currentColor"')}</svg>`;
       return `<section class="fb-card" id="polaire"><div class="fb-tete">${titre}<span class="fb-note">Modèle en version ${esc(version)}</span></div>
@@ -95,7 +99,7 @@
         <div class="fb-deux"><div class="fb-dessin">
           <div class="fb-legende">${prets.map(b => `<span>${trait(this.coul(b.id))}${esc(b.nom)}, modèle</span>`).join('')}${av ? `<span>${trait('var(--bat1)', true)}Polaire Avalon (repère)</span>` : ''}${choisies.map((s, i) => `<span>${forme(P.FORMES[i])}${esc(s.nom)}</span>`).join('')}</div>
           ${P.dessin({ series: prets.map(b => ({ nom: esc(b.nom), mod: this.polaires[b.id].mod })), vents: this.vents, avalon: av, mesures, theme: this.o.theme() })}
-          <p class="fb-note">Angle au vent réel (TWA), vitesse en nœuds. Au survol ou au toucher long, chaque courbe et chaque point donnent leur valeur.${cachees ? ` ${cachees} point${cachees > 1 ? 's' : ''} mesuré${cachees > 1 ? 's' : ''} par un autre vent, masqué${cachees > 1 ? 's' : ''} : coche ce vent pour ${cachees > 1 ? 'les' : 'le'} voir.` : ''}</p>
+          <p class="fb-note">Angle au vent réel (TWA), vitesse en nœuds. Au survol ou au toucher long, chaque courbe et chaque point donnent leur valeur.${cachees ? ` ${cachees} point${cachees > 1 ? 's' : ''} mesuré${cachees > 1 ? 's' : ''} par un autre vent, masqué${cachees > 1 ? 's' : ''} : coche ce vent pour ${cachees > 1 ? 'les' : 'le'} voir.` : ''}</p>${lecture ? `<p class="fb-note"><b class="fb-statut">Mesures :</b> ${lecture}</p>` : ''}
         </div>
         <div class="fb-droite">
           ${prets.some(b => b.id === 'b31') ? this.repere() : ''}
@@ -109,15 +113,16 @@
       return `<section class="fb-bloc"><span class="fb-lbl">Repère du bord au près, O'Tacquet</span><div class="fb-cases"><div><span>Repère</span><b>4,5 nds</b></div><div><span>Modèle</span><b>${fr(r.V)} nds</b></div><div><span>Écart</span><b class="fb-alerte">${pc(r.V / 4.5 - 1)}</b></div></div><p class="fb-note">Par 15 nœuds de vent, ${Math.round(r.awa)}° de vent apparent (TWA ${r.twa}°, dérive non comptée). À comparer aux mesures du B&amp;G : ce repère vérifie le modèle, il ne le règle pas.</p></section>`;
     }
     cases(b, choisies) {
-      const l = choisies.filter(s => s.bateau === b.id), fen = this.fenDe(l); if (!fen.length) return '';
+      const l = choisies.filter(s => s.bateau === b.id), fen = this.fenDe(l); if (!fen.length || this.attente(l)) return '';
       const cs = root.Polaire.cases(fen, this.polaires[b.id].mod), v = l.map(s => voilure(s) ? esc(s.nom) + ' : ' + esc(voilure(s)).toLowerCase() : null).filter(Boolean).join(' ; ');
-      return `<section class="fb-bloc"><span class="fb-lbl">${esc(b.nom)} : mesuré, par force de vent et par allure</span><div class="fb-tab"><table class="fb-num" style="min-width:520px"><thead><tr><th scope="col">Vent</th><th scope="col">Allure</th><th scope="col">Minutes</th><th scope="col">STW réelle</th><th scope="col">Modèle</th><th scope="col">Écart</th><th scope="col">Gîte réelle</th></tr></thead><tbody>${cs.map(c => `<tr><td>${c.vent}</td><td>${c.allure}</td><td>${fr(c.minutes, 1)}</td><td>${fr(c.reel, 2)}</td><td>${fr(c.modele, 2)}</td><td>${pc(c.ecart)}</td><td>${c.gite == null ? '–' : fr(c.gite) + '°'}</td></tr>`).join('')}</tbody></table></div><p class="fb-note">Fenêtres stables de 30 secondes ; une case de moins de 5 minutes ne dit presque rien. ${v ? 'Voilure notée : ' + v + '. ' : 'Voilure non notée. '}Le modèle suppose la meilleure voilure et des réglages parfaits ; écoutes et chariots ne sont pas relevés : un écart ne dit pas encore d'où il vient. Il ne sert jamais à recaler le modèle.</p></section>`;
+      return `<section class="fb-bloc"><span class="fb-lbl">${esc(b.nom)} : mesuré, par force de vent et par allure</span><div class="fb-tab"><table class="fb-num" style="min-width:520px"><thead><tr><th scope="col">Vent</th><th scope="col">Allure</th><th scope="col">Minutes</th><th scope="col">STW réelle</th><th scope="col">Modèle</th><th scope="col">Écart</th><th scope="col">Gîte réelle</th></tr></thead><tbody>${cs.map(c => `<tr><td>${c.vent}</td><td>${c.allure}</td><td>${fr(c.minutes, 1)}</td><td>${fr(c.reel, 2)}</td><td>${fr(c.modele, 2)}</td><td>${pc(c.ecart)}</td><td>${c.gite == null ? '–' : fr(c.gite) + '°'}</td></tr>`).join('')}</tbody></table></div><p class="fb-note">Minutes stables, chacune comptée une fois ; vent recalculé sur l'eau avec AWS, AWA et STW, ramené à 10 m comme celui du modèle. Une case de moins de 5 minutes ne dit presque rien. ${v ? 'Voilure notée : ' + v + '. ' : 'Voilure non notée. '}Le modèle suppose la meilleure voilure et des réglages parfaits ; écoutes et chariots ne sont pas relevés : un écart ne dit pas encore d'où il vient. Il ne sert jamais à recaler le modèle.</p></section>`;
     }
     // la preuve : toutes les sorties rejouées sur chaque version gardée du modèle
     rejeu(prets) {
       const P = root.Polaire;
       return `<section class="fb-bloc"><span class="fb-lbl">Le modèle se rapproche-t-il du réel ?</span>${prets.map(b => {
-        const so = this.o.sorties().filter(s => s.bateau === b.id && !s.hors_polaire), fen = this.fenDe(so), vers = P.versionsDe(b.id);
+        const so = this.o.sorties().filter(s => s.bateau === b.id && !s.hors_polaire), fen = this.fenDe(so), vers = P.versionsDe(b.id), lecture = this.attente(so);
+        if (lecture) return `<p class="fb-note"><b class="fb-statut">${esc(b.nom)} :</b> ${lecture}</p>`;
         if (!fen.length) return `<p class="fb-note"><b class="fb-statut">${esc(b.nom)} :</b> toutes les sorties seront rejouées sur chaque version du modèle, dès la première sortie. Version${vers.length > 1 ? 's' : ''} gardée${vers.length > 1 ? 's' : ''} : ${vers.map(v => esc(v.version)).join(', ') || 'aucune'}.</p>`;
         const pleine = this.fenDe(so.filter(s => s.ris === 0 && s.genois === 'deroule'));
         const ligne = (v, f, lib) => { const e = P.ecart(f, v), c = x => `<td>${x ? pc(x.ecart) + `<small>${fr(x.minutes, 0)} minutes</small>` : '–'}</td>`; return `<tr><td>${lib}</td>${c(e.ensemble)}${e.allures.map(a => c(a.res)).join('')}</tr>`; };
@@ -157,12 +162,12 @@
           }
           const so = this.o.sorties().filter(s => s.bateau === b.id);
           for (const s of seulementDerniere ? so.slice(0, 1) : so) {
-            if (this.fen[s.id]) continue;
-            try { this.fen[s.id] = root.Polaire.fenetres(await this.o.releves(s.id)); } catch (e) { this.fen[s.id] = []; }
-            change = true;
+            if (this.fen[s.id] || Date.now() - (this.rate[s.id] || 0) < 30000) continue;   // relevés illisibles : nouvel essai après 30 s
+            try { this.fen[s.id] = this.fenetres(s, await this.o.releves(s.id)); delete this.rate[s.id]; change = true; } catch (e) { if (!this.rate[s.id]) change = true; this.rate[s.id] = Date.now(); }
           }
         }
       } finally { this.prepare = false; }
+      clearTimeout(this.encore); if (Object.keys(this.rate).length) this.encore = setTimeout(() => { if (this.o.visible()) this.preparer(bs, seulementDerniere); }, 31000);   // réessayé tant que l'écran est affiché
       if (change) this.o.redessiner();
     }
   }

@@ -1,5 +1,4 @@
-/* Polaires : calcul du modèle (moteur du simulateur, comme l'écran Réglages de l'appli), lecture des sorties (mêmes règles que
-   outillage/comparaison/comparer_sortie.js du dépôt privé), et dessin. */
+/* Polaires : calcul du modèle (moteur du simulateur, comme l'écran Réglages de l'appli), comparaison avec les mesures d'une sortie, et dessin. */
 (function (root) {
   'use strict';
   const TWS = [6, 8, 10, 12, 15, 20], TWA = [40, 45, 50, 55, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170];
@@ -32,37 +31,19 @@
     return r;
   }
 
-  // fenêtres de 30 s stables (TWA ±6°, TWS ±1,5 nd, cap ±8°, STW ≥ 1,5 nd)
-  const ecartAngle = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
-  function fenetres(S) {
-    const K = k => { const i = (S.ins_keys || []).indexOf(k); return i < 0 ? -1 : i + 1; };
-    const iS = K('stw'), iW = K('tws'), iA = K('twa'), iC = K('heading'), iG = K('xdr_heel');
-    if (iS < 0 || iW < 0 || iA < 0) return [];
-    const out = []; let cur = [];
-    const fermer = () => {
-      if (cur.length >= 6 && cur.every(r => r[iS] != null && r[iW] != null && r[iA] != null)) {
-        const a = cur.map(r => r[iA]), w = cur.map(r => r[iW]), s = cur.map(r => r[iS]), abs = a.map(Math.abs);
-        const memeBord = a.every(x => Math.sign(x) === Math.sign(a[0]) || Math.abs(x) > 170);
-        const cap = iC >= 0 ? cur.map(r => r[iC]).filter(x => x != null) : [];
-        const moy = l => l.reduce((t, x) => t + x, 0) / l.length;
-        if (memeBord && Math.max(...abs) - Math.min(...abs) <= 12 && Math.max(...w) - Math.min(...w) <= 3 && cap.every(h => ecartAngle(h, cap[0]) <= 8) && moy(s) >= 1.5)
-          out.push({ tws: moy(w), twa: moy(abs), stw: moy(s), gite: iG >= 0 ? med(cur.map(r => r[iG] == null ? null : Math.abs(r[iG]))) : null });
-      }
-      cur = [];
-    };
-    for (const r of S.ins || []) { if (cur.length && (r[0] - cur[cur.length - 1][0] > 7000 || cur.length === 6)) fermer(); cur.push(r); }
-    fermer();
-    return out;
-  }
+  // Les minutes stables se comptent à un seul endroit : fenetres() de window.PolaireReelle (dépôt privé), qui donne à chaque fenêtre sa durée en minutes. Le modèle, lui, connaît le vent
+  // à 10 m et le Vulcan mesure en tête de mât : avant de comparer les deux, le TWS mesuré est ramené à 10 m. Hauteur du capteur inconnue : gardé tel quel.
+  const stables = F => F.reduce((t, f) => t + f.duree, 0);
+  function a10m(bateau, F) { const z = ((window.OT_REPERES || {})[bateau] || {}).zMat; return z ? F.map(f => Object.assign({}, f, { tws: window.PolaireReelle.vers10m(f.tws, z) })) : F; }
 
   // relevés à quai : le début de l'enregistrement, tant que le bateau est immobile
   function aQuai(S) {
     const K = k => { const i = (S.ins_keys || []).indexOf(k); return i < 0 ? -1 : i + 1; };
-    const iS = K('stw'), iO = K('sog'), q = [];
-    for (const r of S.ins || []) { const v = [r[iS], iO >= 0 ? r[iO] : null].filter(x => x != null); if (!v.length || Math.max(...v) >= 0.3) break; q.push(r); }
-    if (q.length < 6) return null;
+    const iS = K('stw'), iO = K('sog'), q = []; let fin = null;
+    for (const r of S.ins || []) { const v = [r[iS], iO >= 0 ? r[iO] : null].filter(x => x != null); if (!v.length || Math.max(...v) >= 0.3) { fin = r[0]; break; } q.push(r); }
+    if (q.length < 6 || (fin || q[q.length - 1][0]) - q[0][0] < 30000) return null;   // une demi-minute au moins, quelle que soit la cadence des relevés
     const res = k => { const i = K(k); if (i < 0) return null; const a = q.map(r => r[i]).filter(x => x != null); return a.length ? { med: med(a), min: Math.min(...a), max: Math.max(...a) } : null; };
-    return { minutes: q.length * 5 / 60, gite: res('xdr_heel'), assiette: res('xdr_trim') };
+    return { gite: res('xdr_heel'), assiette: res('xdr_trim') };
   }
 
   // tableau par force de vent et par allure
@@ -82,13 +63,13 @@
     for (const [f0, f1, vent] of FORCES) for (const [a0, a1, allure] of ALLURES) {
       const l = fen.filter(f => f.tws >= f0 && f.tws < f1 && f.twa >= a0 && f.twa < a1); if (!l.length) continue;
       const reel = med(l.map(f => f.stw)), m = mod ? med(l.map(f => interpoler(mod, f.tws, f.twa))) : null;
-      out.push({ vent, allure, minutes: l.length / 2, tws: med(l.map(f => f.tws)), twa: med(l.map(f => f.twa)), reel, modele: m, ecart: m ? reel / m - 1 : null, gite: med(l.map(f => f.gite)) });
+      out.push({ vent, allure, minutes: stables(l), tws: med(l.map(f => f.tws)), twa: med(l.map(f => f.twa)), reel, modele: m, ecart: m ? reel / m - 1 : null, gite: med(l.map(f => f.gite)) });
     }
     return out;
   }
   // écart médian entre le réel et une polaire du modèle, fenêtre par fenêtre, sur toute la sortie et par allure : sert au rejeu d'une version à l'autre
   function ecart(fen, mod) {
-    const e = l => { const r = l.map(f => { const m = interpoler(mod, f.tws, f.twa); return m ? f.stw / m - 1 : null; }).filter(x => x != null); return r.length ? { ecart: med(r), minutes: r.length / 2 } : null; };
+    const e = l => { const r = l.map(f => ({ f, m: interpoler(mod, f.tws, f.twa) })).filter(x => x.m); return r.length ? { ecart: med(r.map(x => x.f.stw / x.m - 1)), minutes: stables(r.map(x => x.f)) } : null; };
     return { ensemble: e(fen), allures: ALLURES.map(([a0, a1, allure]) => ({ allure, res: e(fen.filter(f => f.twa >= a0 && f.twa < a1)) })) };
   }
 
@@ -106,7 +87,7 @@
     return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" ${attr}>${t}</circle>`;
   }
   function dessin(o) {
-    // o : series [{ nom, mod }], vents, avalon, mesures [{ twa, tws, stw, n, forme, nom }], theme
+    // o : series [{ nom, mod }], vents, avalon, mesures [{ twa, tws, stw, minutes, forme, nom }], theme
     const tous = []; for (const c of o.series) for (const w of o.vents) tous.push(...c.mod.V[w]);
     if (o.avalon) for (const w of o.vents) if (o.avalon.V[w]) tous.push(...o.avalon.V[w].filter(v => v != null));
     for (const m of o.mesures || []) tous.push(m.stw);
@@ -123,15 +104,15 @@
         s += `<path d="${trace(c.mod.TWA, v)}" fill="none" stroke="${t[w]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><title>${c.nom}, modèle, ${w} nds</title></path><text x="${(p[0] + 6).toFixed(0)}" y="${(p[1] - 5).toFixed(0)}" font-size="13" font-weight="600" fill="var(--ink)">${w} nds</text>`;
       }
     });
-    for (const m of o.mesures || []) { const p = pt(m.stw, m.twa); s += marque(m.forme, p[0], p[1], 5, 'fill="var(--ink)" stroke="var(--card)" stroke-width="2"', `${m.nom} : ${m.stw.toFixed(1).replace('.', ',')} nds à ${Math.round(m.twa)}° par ${Math.round(m.tws)} nds (${m.n / 2} minutes)`); }
+    for (const m of o.mesures || []) { const p = pt(m.stw, m.twa); s += marque(m.forme, p[0], p[1], 5, 'fill="var(--ink)" stroke="var(--card)" stroke-width="2"', `${m.nom} : ${m.stw.toFixed(1).replace('.', ',')} nds à ${Math.round(m.twa)}° par ${Math.round(m.tws)} nds (${m.minutes.toFixed(1).replace('.', ',')} minutes)`); }
     return `<svg viewBox="0 0 440 690" role="img" aria-label="Polaire : vitesse selon l'angle au vent réel" style="width:100%;max-width:440px;align-self:center">${s}</svg>`;
   }
-  // points mesurés : médiane par tranche de vent et de 10° d'angle
+  // points mesurés : médiane par tranche de vent et de 10° d'angle, à partir de 2 minutes
   function pointsMesures(fen) {
     const g = {};
     for (const f of fen) { const k = Math.round(f.tws / 2) * 2 + '|' + Math.round(f.twa / 10) * 10; (g[k] = g[k] || []).push(f); }
-    return Object.values(g).filter(l => l.length >= 4).map(l => ({ tws: med(l.map(f => f.tws)), twa: med(l.map(f => f.twa)), stw: med(l.map(f => f.stw)), n: l.length }));
+    return Object.values(g).filter(l => stables(l) >= 2).map(l => ({ tws: med(l.map(f => f.tws)), twa: med(l.map(f => f.twa)), stw: med(l.map(f => f.stw)), minutes: stables(l) }));
   }
 
-  root.Polaire = { TWS, TWA, FORMES, marque, modele, gardee, interpoler, versionsDe, fenetres, aQuai, cases, ecart, dessin, pointsMesures, med };
+  root.Polaire = { TWS, TWA, FORMES, marque, modele, gardee, interpoler, versionsDe, a10m, aQuai, cases, ecart, dessin, pointsMesures, med };
 })(window);

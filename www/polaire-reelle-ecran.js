@@ -45,7 +45,7 @@
   /* ---------- Les blocs, dans l'ordre de la fenêtre ---------- */
   function statut(c) {
     const G = PR().progression(c.C), cell = (l, v, s) => `<div><span>${l}</span><b>${v}</b>${s ? `<small class="fb-note">${s}</small>` : ''}</div>`;
-    return `<div class="fb-cases">${cell('Polaire acquise', G.total + ' %')}${cell('Cases fiables', G.fiables + ' sur ' + G.cases)}${cell('Sorties', c.sorties.length, `${c.jours} jour${c.jours > 1 ? 's' : ''}, ${fr(c.F.length * PR().REGLES.pas_s / 60, 0)} min stables`)}</div>`;
+    return `<div class="fb-cases">${cell('Polaire acquise', G.total + ' %')}${cell('Cases fiables', G.fiables + ' sur ' + G.cases)}${cell('Sorties', c.sorties.length, `${c.jours} jour${c.jours > 1 ? 's' : ''}, ${fr(PR().stables(c.F), 0)} min stables`)}</div>`;
   }
   // grille couchée : une ligne par angle (TWA), une colonne par force de vent (TWS)
   function grille(b, c) {
@@ -64,7 +64,7 @@
     const Po = root.Polaire, P = Po.gardee(b.id), C = casesDe(c);
     const vents = PR().TWS.filter(w => PR().TWA.some(a => C[w + '/' + a].minutes >= 2)), v = vents.length ? vents : [10];
     const F = c.F.filter(f => !E.cachees[f.sortie] && (E.bord === 'tous' || f.bord === E.bord));
-    const me = bd => Po.pointsMesures(F.filter(f => f.bord === bd)).map(m => Object.assign(m, { forme: bd === 'babord' ? 'rond' : 'carre', nom: BORDS[bd] }));
+    const me = bd => Po.pointsMesures(Po.a10m(b.id, F.filter(f => f.bord === bd))).map(m => Object.assign(m, { forme: bd === 'babord' ? 'rond' : 'carre', nom: BORDS[bd] }));
     const series = E.modele && P ? [{ nom: esc(b.nom), mod: P }] : [];
     const sorties = c.sorties.map(s => `<button type="button" class="fb-puce" data-pr="sortie" data-v="${esc(s.id)}" aria-pressed="${!E.cachees[s.id]}">${esc(s.nom)}<small>${esc(jour(s.debut))}</small></button>`).join('');
     const leg = [series.length ? `Courbes : modèle V${esc(P.version)}, ${v.join(', ')} nds` : '', 'Rond : bâbord amures', 'Carré : tribord amures'].filter(Boolean).map(t => `<span>${t}</span>`).join('');

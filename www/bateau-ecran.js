@@ -9,7 +9,7 @@
   const lu = k => { try { return JSON.parse(LS.get(k) || 'null'); } catch (e) { return null; } };
 
   let o = null, S = null, E = null, releves = null, bateaux = [], sorties = [], choix = null, edition = false, attendu = false, dessine = null;
-  let gardees = [], lues = null;   // dernière liste des sorties reçue, gardée pour l'apport à la polaire sans réseau ; lues : null pas encore, true reçue, false service injoignable
+  let lues = null;   // la dernière liste des sorties reçue est gardée : la fiche, la polaire réelle et l'apport d'une sortie s'affichent sans réseau ; lues : null pas encore, true reçue, false service injoignable
   const apport = () => { if (root.CarnetEcran && root.CarnetEcran.apport) root.CarnetEcran.apport(); };
   const profil = () => lu('carnet-profil');   // { nom, bateau, envoye }
   // sans réseau au premier lancement : les bateaux connus des fiches
@@ -27,7 +27,7 @@
     let change = false;
     try {
       const b = await S.lireBateaux(); if (b.length) { bateaux = b; LS.set('carnet-bateaux', JSON.stringify(b)); change = true; }
-      gardees = sorties = await S.lireSorties(); lues = change = true; LS.set('carnet-sorties', JSON.stringify(sorties));
+      sorties = await S.lireSorties(); lues = change = true; LS.set('carnet-sorties', JSON.stringify(sorties));
       if (o.DB) o.DB.trierReleves(sorties.map(s => s.id)).catch(() => {});   // sortie effacée au service, ou téléphone retiré (liste vide) : ses relevés quittent ce téléphone
       apport();
       await envoyerProfil();
@@ -79,7 +79,7 @@
     o = c; S = c.service;
     bateaux = lu('carnet-bateaux') || secours();
     root.OT_BATEAU = (profil() || {}).bateau || root.OT_BATEAU;
-    gardees = lu('carnet-sorties') || [];
+    sorties = lu('carnet-sorties') || [];
     const lire = async id => {
       const g = o.DB && await o.DB.releves(id).catch(() => null); if (g) return g;
       const r = await S.releves(id); if (r && o.DB) o.DB.garderReleves(id, r).catch(() => {});   // téléphone plein : relus au prochain lancement
@@ -89,7 +89,7 @@
     const theme = () => root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches ? 'nuit' : 'jour';
     E = new root.FicheBateau.Ecran({
       flotte: root.OT_FLOTTE, bateaux: () => bateaux, sorties: () => sorties, releves, redessiner: dessiner,
-      theme
+      theme, visible: () => $('v-bat').classList.contains('on')
     });
     if (root.PolaireReelleEcran) root.PolaireReelleEcran.start({ bateaux: choisis, sorties: () => sorties, releves, theme });
     $('b-fiche').addEventListener('click', e => { const el = e.target.closest('[data-fb]'); if (el) E.geste(el, choisis()); });
@@ -109,5 +109,5 @@
   const nom = () => (profil() || {}).nom || null;
   const bateau = () => (profil() || {}).bateau || 'b31';
   const nomBateau = id => (bateaux.find(b => b.id === id) || {}).nom || id;
-  root.BateauEcran = { start, dessiner, nom, bateau, nomBateau, sorties: () => gardees, lues: () => lues, releves: id => releves(id) };
+  root.BateauEcran = { start, dessiner, nom, bateau, nomBateau, sorties: () => sorties, lues: () => lues, releves: id => releves(id) };
 })(typeof self !== 'undefined' ? self : this);

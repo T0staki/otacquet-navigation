@@ -7,6 +7,7 @@
   const NOMBRES = ['zéro', 'une', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix'], BORDS = { babord: 'bâbord amures', tribord: 'tribord amures' };
   const maj = t => t.charAt(0).toUpperCase() + t.slice(1), plage = l => l[0] === l[1] ? l[0] : l[0] + ' à ' + l[1], disponible = () => !!(root.PolaireReelle && root.PolaireReelle.apport);
 
+  const ILLISIBLES = 'Relevés pas encore lus sur cet appareil : le réseau manque ou le service ne répond pas. Les chiffres s’afficheront dès qu’ils seront arrivés.';   // la même phrase sur la fiche du bateau
   // o : sorties() (toutes, sans relevés), releves(id) → promesse. Un calcul par sortie, refait seulement si une sortie plus ancienne du même bateau arrive ou change.
   function lecteur(o) {
     const lus = {}, encours = {}, temps = s => new Date(s.debut).getTime();
@@ -53,12 +54,12 @@
   }
   function html(l, raison) {
     const a = l.apport;
-    if (!a) return `<p class="ap-note">${l.erreur ? 'Relevés pas encore lus sur cet appareil : le réseau manque ou le service ne répond pas. Les chiffres s’afficheront dès qu’ils seront arrivés.' : 'Lecture des relevés…'}</p>`;
+    if (!a) return `<p class="ap-note">${l.erreur ? ILLISIBLES : 'Lecture des relevés…'}</p>`;
     if (a.rien) return `<p>${esc(RIEN[a.rien](a, String(raison || '').replace(/[.\s]+$/, '')))}</p>`;
     const plus = a.apres.fiables - a.avant.fiables, cas = (n, v, s) => `<div><span>${n}</span><b>${v}</b><span>${s}</span></div>`;
     return `<div class="apport"><div class="ap-cas">${cas('Minutes utiles', Math.round(a.minutes), 'sur ' + Math.round(a.enregistrees) + ' enregistrées')}${cas('Polaire acquise', `${a.avant.total} → ${a.apres.total} %`, a.enrichies + (a.enrichies > 1 ? ' cases enrichies' : ' case enrichie'))}${cas('Cases fiables', `${a.avant.fiables} → ${a.apres.fiables}`, plus > 0 ? plus + ' de plus' : plus < 0 ? -plus + ' de moins' : 'aucune de plus')}</div>
       <div class="ap-deux"><div>${grille(a)}</div><div><h4>Devenues fiables (confiance sur 100)</h4>${a.fiables.length ? a.fiables.map(c => `<div class="ap-l"><span>TWS ${c.tws}, TWA ${c.twa}°</span><span>${c.avant} → ${c.apres}</span></div>`).join('') : '<p>Aucune case cette fois.</p>'}
       <h4>À faire la prochaine fois</h4><p>${esc(aFaire(a.aFaire))}</p></div></div></div>`;
   }
-  root.ApportPolaire = { disponible, lecteur, html };
+  root.ApportPolaire = { disponible, lecteur, html, ILLISIBLES };
 })(typeof self !== 'undefined' ? self : this);
