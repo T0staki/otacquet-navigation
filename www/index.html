@@ -567,7 +567,8 @@ const DB = (() => {
 /* ---------- Carte de l'enregistrement et du détail d'une sortie : le fond vient de fond-carte.js ---------- */
 function makeMap(id) {
   const m = L.map(id, { zoomControl: false, attributionControl: true }).setView([48.64, -2.25], 13);
-  FondCarte.marine(m);
+  // sans fond, la carte reste vide, mais le GPS, l'enregistrement et la reprise d'une sortie continuent ; un message déjà affiché (sortie retrouvée) reste
+  try { FondCarte.marine(m); } catch (e) { if ($('lock-warn').hidden) signaler('Fond de carte indisponible. L’enregistrement marche quand même.'); }
   return m;
 }
 const accent = () => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();

@@ -84,7 +84,8 @@
     // la carte se crée une fois l'élément posé à l'écran : Leaflet a besoin de sa taille
     creer() {
       const L = root.L, c = this.carte = L.map(this.el.querySelector('.cs-fond'), { zoomControl: !this.o.agrandir, attributionControl: true, zoomSnap: 0.25 });   // un quart de niveau : cadrage au plus près des traces ; gardée aussitôt : si la suite échoue, l'hôte peut la détruire
-      c.setView([48.64, -2.25], this.o.agrandir ? 13 : 12); c.attributionControl.setPrefix('Pour revoir ses sorties, pas pour naviguer');
+      c.setView([48.64, -2.25], 10);   // sur la carte simple : rien n'est demandé en ligne avant le cadrage sur les traces
+      c.attributionControl.setPrefix('Pour revoir ses sorties, pas pour naviguer');
       root.FondCarte.ensemble(c, root.CARTE_SIMPLE);   // la carte simple, puis la carte SHOM en zoomant
       const toile = (nom, z) => { c.createPane(nom).style.zIndex = z; c.getPane(nom).style.pointerEvents = 'none'; return L.canvas({ pane: nom, padding: 0.3 }); };
       this.grisToile = toile('cs-gris', 410); this.bleuToile = toile('cs-bleu', 420);   // deux toiles : choisir une trace ne redessine pas les deux cents autres

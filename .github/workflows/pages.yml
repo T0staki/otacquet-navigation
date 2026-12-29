@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 20
       - name: Tests (trace, NMEA, carte simple)
-        run: node tests/trace.test.js && node tests/nmea.test.js && node tests/carte-simple.test.js && node tests/fond-carte.test.js
+        run: node tests/trace.test.js && node tests/nmea.test.js && node tests/depart.test.js && node tests/carte-simple.test.js && node tests/fond-carte.test.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
