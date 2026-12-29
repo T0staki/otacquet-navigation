@@ -39,9 +39,6 @@ async function scenario(code) {
   R['réseau revenu : les chiffres arrivent seuls, écran affiché seulement'] = seule && cache === 0 && lus.join() === 'a' && /2 sorties rejouées/.test(rejeu(E)) && Object.keys(E.rate).length === 0;
   delete rel.a; E = neuf(); await E.preparer(bs); R['sortie absente du service : traitée comme non lue, jamais comme vide'] = manque.test(rejeu(E));
 
-  // relevés à quai : une demi-minute, quelle que soit la cadence
-  const quai = (n, pas) => c.Polaire.aQuai({ ins_keys: ['stw', 'xdr_heel'], ins: [...Array(n)].map((_, i) => [i * pas, 0, 2]).concat([[n * pas, 3, 2]]) });
-  R['à quai : une demi-minute au moins, à toute cadence'] = quai(10, 1000) === null && quai(40, 1000).gite.med === 2 && quai(6, 5000).gite.med === 2;
   R['un seul compte : rien ne compte les fenêtres ailleurs'] = c.Polaire.fenetres === undefined && !FICHIERS.some(x => /pas_s|length \/ 2,|\.n \/ 2/.test(code[x]));
   return R;
 }
@@ -57,7 +54,6 @@ const P = 'polaire.js', B = 'fiche-bateau.js', FAUTES = {
   'réessai : pas avant 30 secondes, et sans redessiner pour rien': [B, '< 30000) continue', '< 0) continue'],
   'réseau revenu : les chiffres arrivent seuls, écran affiché seulement': [B, 'if (this.o.visible()) ', ''],
   'sortie absente du service : traitée comme non lue, jamais comme vide': [B, "if (!r) throw new Error('relevés absents'); return PR ?", 'return PR && r ?'],
-  'à quai : une demi-minute au moins, à toute cadence': [P, ' || (fin || q[q.length - 1][0]) - q[0][0] < 30000', ''],
   'un seul compte : rien ne compte les fenêtres ailleurs': ['polaire-reelle-ecran.js', 'PR().stables(c.F)', 'c.F.length * PR().REGLES.pas_s / 60']
 };
 (async () => {

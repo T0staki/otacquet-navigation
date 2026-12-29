@@ -36,16 +36,6 @@
   const stables = F => F.reduce((t, f) => t + f.duree, 0);
   function a10m(bateau, F) { const z = ((window.OT_REPERES || {})[bateau] || {}).zMat; return z ? F.map(f => Object.assign({}, f, { tws: window.PolaireReelle.vers10m(f.tws, z) })) : F; }
 
-  // relevés à quai : le début de l'enregistrement, tant que le bateau est immobile
-  function aQuai(S) {
-    const K = k => { const i = (S.ins_keys || []).indexOf(k); return i < 0 ? -1 : i + 1; };
-    const iS = K('stw'), iO = K('sog'), q = []; let fin = null;
-    for (const r of S.ins || []) { const v = [r[iS], iO >= 0 ? r[iO] : null].filter(x => x != null); if (!v.length || Math.max(...v) >= 0.3) { fin = r[0]; break; } q.push(r); }
-    if (q.length < 6 || (fin || q[q.length - 1][0]) - q[0][0] < 30000) return null;   // une demi-minute au moins, quelle que soit la cadence des relevés
-    const res = k => { const i = K(k); if (i < 0) return null; const a = q.map(r => r[i]).filter(x => x != null); return a.length ? { med: med(a), min: Math.min(...a), max: Math.max(...a) } : null; };
-    return { gite: res('xdr_heel'), assiette: res('xdr_trim') };
-  }
-
   // tableau par force de vent et par allure
   const FORCES = [[0, 6, '≤ 6 nds'], [6, 10, '6-10 nds'], [10, 14, '10-14 nds'], [14, 18, '14-18 nds'], [18, 22, '18-22 nds'], [22, 99, '> 22 nds']];
   const ALLURES = [[0, 55, 'près'], [55, 75, 'bon plein'], [75, 105, 'travers'], [105, 150, 'largue'], [150, 181, 'portant']];
@@ -114,5 +104,5 @@
     return Object.values(g).filter(l => stables(l) >= 2).map(l => ({ tws: med(l.map(f => f.tws)), twa: med(l.map(f => f.twa)), stw: med(l.map(f => f.stw)), minutes: stables(l) }));
   }
 
-  root.Polaire = { TWS, TWA, FORMES, marque, modele, gardee, interpoler, versionsDe, a10m, aQuai, cases, ecart, dessin, pointsMesures, med };
+  root.Polaire = { TWS, TWA, FORMES, marque, modele, gardee, interpoler, versionsDe, a10m, cases, ecart, dessin, pointsMesures, med };
 })(window);
