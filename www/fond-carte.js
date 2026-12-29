@@ -12,7 +12,7 @@
   }
 
   /* ---------- Carte simple ---------- */
-  const SEUIL = 12;   // à partir de ce niveau, la carte SHOM recouvre la carte simple
+  const SEUIL = 12;   // à partir de ce niveau, la carte SHOM recouvre la carte simple ; plus haut si la carte s'ouvre déjà de près (ouvertA)
   const NOMS = [['Saint-Cast', 48.63, -2.261], ['Cap Fréhel', 48.66, -2.33], ['Saint-Malo', 48.625, -1.99], ['Erquy', 48.615, -2.46], ['Bréhat', 48.83, -3.0], ['Jersey', 49.215, -2.13], ['Guernesey', 49.45, -2.585], ['Minquiers', 48.965, -2.1], ['Chausey', 48.865, -1.82]];
   // anneaux et lignes : écarts successifs, en entiers ; rendus en [latitude, longitude]
   function points(d, r) { let x = 0, y = 0; const o = []; for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; o.push([d.coin[1] + y * d.pas, d.coin[0] + x * d.pas]); } return o; }
@@ -42,7 +42,10 @@
   }
   function ensemble(c, d) {
     const L = root.L, f = finesse(root.devicePixelRatio), C = L.TileLayer.extend({
-      getTileUrl(p) { const z = this._getZoomForUrl(); return dansZone(d, p.x, p.y, z) && (p.z < SEUIL || !imageShom(d.shom, p.x, p.y, z)) ? VIDE : L.TileLayer.prototype.getTileUrl.call(this, p); }
+      seuil: SEUIL,
+      // la carte se cadre sur toutes les sorties à ce niveau : elle montre la carte simple, et le SHOM revient au premier cran de zoom (Jérémie, 29/12/2026). Rend vrai si les images déjà posées sont à refaire
+      ouvertA(niveau) { const s = Math.max(SEUIL, Math.round(niveau) + 1), change = s !== this.seuil; this.seuil = s; return change; },
+      getTileUrl(p) { const z = this._getZoomForUrl(); return dansZone(d, p.x, p.y, z) && (p.z < this.seuil || !imageShom(d.shom, p.x, p.y, z)) ? VIDE : L.TileLayer.prototype.getTileUrl.call(this, p); }
     });
     simple(c, d);
     return new C(SHOM, Object.assign({ minZoom: 6, maxZoom: 18, attribution: DROITS }, f)).addTo(c);

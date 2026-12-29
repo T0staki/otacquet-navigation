@@ -59,8 +59,8 @@
   /* ---------- Affichage ---------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pluriel = (n, un, des) => n + ' ' + (n > 1 ? des : un);
-  // les traces non choisies : gros pointillés carrés gris moyen, la même allure sur l'iPhone et le Mac, sur la carte simple et sur la carte SHOM (choix de Jérémie, 28/12/2026) ; VOILE : opacité du calque entier ; DOIGT : une trace se touche à 24 points d'écran près
-  const GRIS = { color: '#5A646A', weight: 3.5, dashArray: '3.5 2.5', lineCap: 'butt', smoothFactor: 1.5 }, VOILE = 0.6, BLEU = '#0A5FE0', DOIGT = 24;
+  // les traces non choisies : gros pointillés carrés gris moyen, la même allure sur l'iPhone et le Mac, sur la carte simple et sur la carte SHOM (choix de Jérémie, 28/12/2026) ; VOILE : opacité du calque entier ; DOIGT : une trace se touche à 24 points d'écran près ; MARGE, PRES : cadrage sur les traces, bord en points d'écran et niveau le plus proche
+  const GRIS = { color: '#5A646A', weight: 3.5, dashArray: '3.5 2.5', lineCap: 'butt', smoothFactor: 1.5 }, VOILE = 0.6, BLEU = '#0A5FE0', DOIGT = 24, MARGE = 18, PRES = 15;
   const ICONES = { plein: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', fermer: '<path d="M6 6l12 12M18 6L6 18"/>', cadrer: '<circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>' };
   const icone = k => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[k]}</svg>`;
 
@@ -86,7 +86,7 @@
       const L = root.L, c = this.carte = L.map(this.el.querySelector('.cs-fond'), { zoomControl: !this.o.agrandir, attributionControl: true, zoomSnap: 0.25 });   // un quart de niveau : cadrage au plus près des traces ; gardée aussitôt : si la suite échoue, l'hôte peut la détruire
       c.setView([48.64, -2.25], 10);   // sur la carte simple : rien n'est demandé en ligne avant le cadrage sur les traces
       c.attributionControl.setPrefix('Pour revoir ses sorties, pas pour naviguer');
-      root.FondCarte.ensemble(c, root.CARTE_SIMPLE);   // la carte simple, puis la carte SHOM en zoomant
+      this.fond = root.FondCarte.ensemble(c, root.CARTE_SIMPLE);   // la carte simple, puis la carte SHOM en zoomant
       const toile = (nom, z) => { c.createPane(nom).style.zIndex = z; c.getPane(nom).style.pointerEvents = 'none'; return L.canvas({ pane: nom, padding: 0.3 }); };
       this.grisToile = toile('cs-gris', 410); this.bleuToile = toile('cs-bleu', 420);   // deux toiles : choisir une trace ne redessine pas les deux cents autres
       c.getPane('cs-gris').style.opacity = VOILE;   // sur le calque entier : là où les traces se croisent, le gris ne s'assombrit pas
@@ -136,7 +136,10 @@
     sansSuivi(f) { this.auto = true; try { f(); } finally { this.auto = false; } }
     cadrer() {
       const b = cadre(this.traces.map(s => s.bo)); this.bouge = false; this.el.querySelector('[data-cs=cadrer]').hidden = true;
-      if (b) this.sansSuivi(() => this.carte.fitBounds(b, { padding: [18, 18], maxZoom: 15, animate: false }));
+      if (!b) return;
+      // le fond apprend le niveau avant le cadrage : sur un grand écran, qui s'ouvre de près, la carte simple reste et aucune image n'est demandée pour rien ; reset : images refaites, même si le niveau ne bouge pas
+      const change = this.fond.ouvertA(Math.min(PRES, this.carte.getBoundsZoom(b, false, [MARGE * 2, MARGE * 2])));
+      this.sansSuivi(() => this.carte.fitBounds(b, { padding: [MARGE, MARGE], maxZoom: PRES, animate: false, reset: change }));
     }
     agrandir(oui) {
       if (!this.o.agrandir || oui === this.plein) return;
