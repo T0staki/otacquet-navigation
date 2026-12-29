@@ -43,7 +43,7 @@
   // téléphone retiré dans la console : la liste des sorties et leurs relevés partent avec les traces reçues (traces-ecran.js) ; tout revient s'il est de nouveau validé
   function oublier() {
     if (!S) return;
-    const avant = sorties.length; sorties = []; lus = {}; lues = true; E.fen = {}; LS.set('carnet-sorties', '[]');
+    const avant = sorties.length; sorties = []; lus = {}; lues = true; E.fen = {}; E.rel = {}; E.comp = {}; LS.set('carnet-sorties', '[]');
     if (o.DB) o.DB.trierReleves([]).catch(() => {});
     if (avant) { apport(); dessiner(); }
   }

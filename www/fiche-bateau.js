@@ -29,7 +29,7 @@
 
   // o : flotte, bateaux() (tous, dans l'ordre), sorties() (sans relevés), releves(id) → promesse, redessiner(), theme() → 'nuit' | 'jour', visible() → l'écran est affiché, exporter (facultatif)
   class Ecran {
-    constructor(o) { this.o = o; this.F = o.flotte; this.vents = [6, 10, 15, 20]; this.surimp = null; this.polaires = {}; this.fen = {}; this.rate = {}; this.prepare = false; }
+    constructor(o) { this.o = o; this.F = o.flotte; this.vents = [6, 10, 15, 20]; this.surimp = null; this.polaires = {}; this.rel = {}; this.comp = {}; this.fen = {}; this.rate = {}; this.prepare = false; }
     fiche(id) { return this.F.fiches.bateaux[id] || null; }
     rang(id) { return this.o.bateaux().findIndex(b => b.id === id); }
     dot(id) { const r = this.rang(id); return `<span class="fb-dot${r >= 0 && r < 2 ? ' b' + (r + 1) : ''}"></span>`; }
@@ -112,10 +112,17 @@
       const r = this.polaires.b31.mod.repere; if (!r) return '';
       return `<section class="fb-bloc"><span class="fb-lbl">Repère du bord au près, O'Tacquet</span><div class="fb-cases"><div><span>Repère</span><b>4,5 nds</b></div><div><span>Modèle</span><b>${fr(r.V)} nds</b></div><div><span>Écart</span><b class="fb-alerte">${pc(r.V / 4.5 - 1)}</b></div></div><p class="fb-note">Par 15 nœuds de vent, ${Math.round(r.awa)}° de vent apparent (TWA ${r.twa}°, dérive non comptée). À comparer aux mesures du B&amp;G : ce repère vérifie le modèle, il ne le règle pas.</p></section>`;
     }
+    // les sorties choisies face au modèle : le même calcul que le tableau de l'analyse de Claude (window.ComparaisonModele, dépôt privé), refait seulement si le choix change
+    comparer(b, l) {
+      const mod = this.polaires[b.id].mod, cle = [mod.version].concat(l.map(s => s.id)).join('|');
+      if (!this.comp[b.id] || this.comp[b.id].cle !== cle) this.comp[b.id] = { cle, r: root.ComparaisonModele.comparer(l.map(s => Object.assign({}, s, this.rel[s.id])), mod, (root.OT_REPERES || {})[b.id]) };
+      return this.comp[b.id].r;
+    }
     cases(b, choisies) {
-      const l = choisies.filter(s => s.bateau === b.id), fen = this.fenDe(l); if (!fen.length || this.attente(l)) return '';
-      const cs = root.Polaire.cases(fen, this.polaires[b.id].mod), v = l.map(s => voilure(s) ? esc(s.nom) + ' : ' + esc(voilure(s)).toLowerCase() : null).filter(Boolean).join(' ; ');
-      return `<section class="fb-bloc"><span class="fb-lbl">${esc(b.nom)} : mesuré, par force de vent et par allure</span><div class="fb-tab"><table class="fb-num" style="min-width:520px"><thead><tr><th scope="col">Vent</th><th scope="col">Allure</th><th scope="col">Minutes</th><th scope="col">STW réelle</th><th scope="col">Modèle</th><th scope="col">Écart</th><th scope="col">Gîte réelle</th></tr></thead><tbody>${cs.map(c => `<tr><td>${c.vent}</td><td>${c.allure}</td><td>${fr(c.minutes, 1)}</td><td>${fr(c.reel, 2)}</td><td>${fr(c.modele, 2)}</td><td>${pc(c.ecart)}</td><td>${c.gite == null ? '–' : fr(c.gite) + '°'}</td></tr>`).join('')}</tbody></table></div><p class="fb-note">Minutes stables, chacune comptée une fois ; vent recalculé sur l'eau avec AWS, AWA et STW, ramené à 10 m comme celui du modèle. Une case de moins de 5 minutes ne dit presque rien. ${v ? 'Voilure notée : ' + v + '. ' : 'Voilure non notée. '}Le modèle suppose la meilleure voilure et des réglages parfaits ; écoutes et chariots ne sont pas relevés : un écart ne dit pas encore d'où il vient. Il ne sert jamais à recaler le modèle.</p></section>`;
+      const l = choisies.filter(s => s.bateau === b.id && !s.hors_polaire); if (!this.fenDe(l).length || this.attente(l)) return '';
+      const r = this.comparer(b, l); if (!r) return '';
+      const vent = ([a, z]) => a <= 0 ? '≤ ' + z + ' nds' : z >= 60 ? '> ' + a + ' nds' : a + '-' + z + ' nds', cs = r.cases, v = l.map(s => voilure(s) ? esc(s.nom) + ' : ' + esc(voilure(s)).toLowerCase() : null).filter(Boolean).join(' ; ');
+      return `<section class="fb-bloc"><span class="fb-lbl">${esc(b.nom)} : mesuré, par force de vent et par allure</span><div class="fb-tab"><table class="fb-num" style="min-width:520px"><thead><tr><th scope="col">Vent</th><th scope="col">Allure</th><th scope="col">Minutes</th><th scope="col">STW réelle</th><th scope="col">Modèle</th><th scope="col">Écart</th><th scope="col">Gîte réelle</th></tr></thead><tbody>${cs.map(c => `<tr><td>${vent(c.vent)}</td><td>${c.allure}</td><td>${fr(c.minutes, 1)}</td><td>${fr(c.stw, 2)}</td><td>${fr(c.modele, 2)}</td><td>${pc(c.ecart)}</td><td>${c.gite == null ? '–' : fr(c.gite) + '°'}</td></tr>`).join('')}</tbody></table></div><p class="fb-note">Minutes stables, chacune comptée une fois ; vent recalculé sur l'eau avec AWS, AWA et STW, en tête de mât ; il est ramené à 10 m pour lire le modèle. Gîte comptée à partir de celle du bateau au repos. Une case de moins de 5 minutes ne dit presque rien. ${v ? 'Voilure notée : ' + v + '. ' : 'Voilure non notée. '}Le modèle suppose la meilleure voilure et des réglages parfaits ; écoutes et chariots ne sont pas relevés : un écart ne dit pas encore d'où il vient. Il ne sert jamais à recaler le modèle.</p></section>`;
     }
     // la preuve : toutes les sorties rejouées sur chaque version gardée du modèle
     rejeu(prets) {
@@ -163,7 +170,7 @@
           const so = this.o.sorties().filter(s => s.bateau === b.id);
           for (const s of seulementDerniere ? so.slice(0, 1) : so) {
             if (this.fen[s.id] || Date.now() - (this.rate[s.id] || 0) < 30000) continue;   // relevés illisibles : nouvel essai après 30 s
-            try { this.fen[s.id] = this.fenetres(s, await this.o.releves(s.id)); delete this.rate[s.id]; change = true; } catch (e) { if (!this.rate[s.id]) change = true; this.rate[s.id] = Date.now(); }
+            try { const r = await this.o.releves(s.id); this.fen[s.id] = this.fenetres(s, r); this.rel[s.id] = r; delete this.rate[s.id]; change = true; } catch (e) { if (!this.rate[s.id]) change = true; this.rate[s.id] = Date.now(); }
           }
         }
       } finally { this.prepare = false; }

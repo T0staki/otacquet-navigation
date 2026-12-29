@@ -36,31 +36,11 @@
   const stables = F => F.reduce((t, f) => t + f.duree, 0);
   function a10m(bateau, F) { const z = ((window.OT_REPERES || {})[bateau] || {}).zMat; return z ? F.map(f => Object.assign({}, f, { tws: window.PolaireReelle.vers10m(f.tws, z) })) : F; }
 
-  // tableau par force de vent et par allure
-  const FORCES = [[0, 6, '≤ 6 nds'], [6, 10, '6-10 nds'], [10, 14, '10-14 nds'], [14, 18, '14-18 nds'], [18, 22, '18-22 nds'], [22, 99, '> 22 nds']];
-  const ALLURES = [[0, 55, 'près'], [55, 75, 'bon plein'], [75, 105, 'travers'], [105, 150, 'largue'], [150, 181, 'portant']];
-  // entre les deux vents et les deux angles voisins ; rien hors de la grille calculée plutôt qu'une valeur inventée
-  function interpoler(mod, tws, twa) {
-    if (tws < TWS[0] || tws > TWS[TWS.length - 1] || twa < TWA[0] || twa > TWA[TWA.length - 1]) return null;
-    let w = 0; while (w < TWS.length - 2 && TWS[w + 1] < tws) w++;
-    let i = 0; while (i < TWA.length - 2 && TWA[i + 1] < twa) i++;
-    const tw = (tws - TWS[w]) / (TWS[w + 1] - TWS[w]), ta = (twa - TWA[i]) / (TWA[i + 1] - TWA[i]);
-    const a = mod.V[TWS[w]], b = mod.V[TWS[w + 1]], val = l => l[i] + (l[i + 1] - l[i]) * ta;
-    return val(a) + (val(b) - val(a)) * tw;
-  }
-  function cases(fen, mod) {
-    const out = [];
-    for (const [f0, f1, vent] of FORCES) for (const [a0, a1, allure] of ALLURES) {
-      const l = fen.filter(f => f.tws >= f0 && f.tws < f1 && f.twa >= a0 && f.twa < a1); if (!l.length) continue;
-      const reel = med(l.map(f => f.stw)), m = mod ? med(l.map(f => interpoler(mod, f.tws, f.twa))) : null;
-      out.push({ vent, allure, minutes: stables(l), tws: med(l.map(f => f.tws)), twa: med(l.map(f => f.twa)), reel, modele: m, ecart: m ? reel / m - 1 : null, gite: med(l.map(f => f.gite)) });
-    }
-    return out;
-  }
-  // écart médian entre le réel et une polaire du modèle, fenêtre par fenêtre, sur toute la sortie et par allure : sert au rejeu d'une version à l'autre
+  // écart médian entre le réel et une polaire du modèle, fenêtre par fenêtre, sur toute la sortie et par allure : sert au rejeu d'une version à l'autre.
+  // La lecture du modèle et les allures sont celles de window.ComparaisonModele (dépôt privé), comme le tableau « bateau contre modèle »
   function ecart(fen, mod) {
-    const e = l => { const r = l.map(f => ({ f, m: interpoler(mod, f.tws, f.twa) })).filter(x => x.m); return r.length ? { ecart: med(r.map(x => x.f.stw / x.m - 1)), minutes: stables(r.map(x => x.f)) } : null; };
-    return { ensemble: e(fen), allures: ALLURES.map(([a0, a1, allure]) => ({ allure, res: e(fen.filter(f => f.twa >= a0 && f.twa < a1)) })) };
+    const CM = window.ComparaisonModele, e = l => { const r = l.map(f => ({ f, m: CM.lire(mod, 'V', f.tws, f.twa) })).filter(x => x.m); return r.length ? { ecart: med(r.map(x => x.f.stw / x.m - 1)), minutes: stables(r.map(x => x.f)) } : null; };
+    return { ensemble: e(fen), allures: CM.ALLURES.map(([a0, a1, allure]) => ({ allure, res: e(fen.filter(f => f.twa >= a0 && f.twa < a1)) })) };
   }
 
   /* ---------- Dessin de la polaire : une couleur par bateau, de plus en plus claire avec le vent ; les mesures dans la couleur du texte ---------- */
@@ -104,5 +84,5 @@
     return Object.values(g).filter(l => stables(l) >= 2).map(l => ({ tws: med(l.map(f => f.tws)), twa: med(l.map(f => f.twa)), stw: med(l.map(f => f.stw)), minutes: stables(l) }));
   }
 
-  root.Polaire = { TWS, TWA, FORMES, marque, modele, gardee, interpoler, versionsDe, a10m, cases, ecart, dessin, pointsMesures, med };
+  root.Polaire = { TWS, TWA, FORMES, marque, modele, gardee, versionsDe, a10m, ecart, dessin, pointsMesures, med };
 })(window);

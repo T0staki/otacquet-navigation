@@ -31,10 +31,11 @@
     return `<table class="bm${etroit ? ' etroit' : ''}" aria-label="Le bateau et le modèle, par force de vent et par allure"><thead>${tete}</thead>${corps}</table>`;
   }
   // s : la sortie avec ses relevés (ins_keys, ins). Hors polaire, sans relevé ou sans allure assez longue : rien, le texte seul. Calculé une fois par sortie.
-  const vus = new WeakMap(), disponible = () => !!(root.ComparaisonModele && root.ComparaisonModele.comparer);
+  const vus = new WeakMap(), disponible = () => !!(root.ComparaisonModele && root.Polaire);
+  const comparer = s => { const p = root.Polaire.gardee(s.bateau); return p && root.ComparaisonModele.comparer(s, p, (root.OT_REPERES || {})[s.bateau]); };   // la polaire gardée de la version en cours du simulateur
   function html(s, etroit) {
     if (!s || s.hors_polaire || !s.ins || !s.ins.length || !disponible()) return '';
-    if (!vus.has(s.ins)) { let r = null; try { r = root.ComparaisonModele.comparer(s); } catch (e) { console.warn('Tableau bateau contre modèle : ' + (e && e.message)); } vus.set(s.ins, r); }
+    if (!vus.has(s.ins)) { let r = null; try { r = comparer(s); } catch (e) { console.warn('Tableau bateau contre modèle : ' + (e && e.message)); } vus.set(s.ins, r); }
     return tableau(vus.get(s.ins), etroit);
   }
   root.BateauModele = { disponible, html, tableau };

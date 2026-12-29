@@ -7,8 +7,10 @@ const texte = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 function scenario(code) {
   const R = {}, c = { console: { warn() {} } }; c.self = c; vm.createContext(c); vm.runInContext(code, c); const B = c.BateauModele, s = o => Object.assign({ id: 's', bateau: 'b31', hors_polaire: null, ins_keys: ['stw'], ins: [[1, 5]] }, o);
   let appels = 0, rendu = { giteAuRepos: -3, ecartGlobal: -0.2, cases: CASES }; const sans = B.html(s());
-  c.ComparaisonModele = { comparer() { appels++; if (rendu === 'panne') throw new Error('panne'); return rendu; } };
+  c.Polaire = { gardee: b => b === 'b31' ? { version: 'E1' } : null }; c.OT_REPERES = { b31: { zMat: 20 } };
+  let recu = null; c.ComparaisonModele = { comparer(...x) { appels++; recu = x; if (rendu === 'panne') throw new Error('panne'); return rendu; } };
   const large = B.html(s()), tel = B.html(s(), true), l = texte(large), t = texte(tel);
+  R['le calcul reçoit la sortie, la polaire gardée et les repères du bateau'] = recu[0].id === 's' && recu[0].ins.length === 1 && recu[1].version === 'E1' && recu[2].zMat === 20 && B.html(s({ bateau: 'inconnu' })) === '';
   R['sans le calcul privé : pas de tableau'] = sans === '' && B.disponible() === true && large !== '';
   R['forces de vent croissantes, puis allures du près au portant'] = /Vent jusqu’à 6 nœuds Largue .*Vent de 6 à 10 nœuds Bon plein .*Travers .*Portant .*Vent de 14 à 18 nœuds Largue .*Vent de plus de 22 nœuds Travers /.test(l);
   R['moins de 5 minutes : l’allure n’y est pas'] = !/Près/.test(l) && !/Près/.test(t) && / Bon plein 5 /.test(l);
@@ -27,6 +29,7 @@ function scenario(code) {
 }
 const FAUTES = {
   'sans le calcul privé : pas de tableau': ['|| !disponible()) return', "|| !disponible()) return 'x'; if (0) return"],
+  'le calcul reçoit la sortie, la polaire gardée et les repères du bateau': ['return p && root', 'return root'],
   'forces de vent croissantes, puis allures du près au portant': ['.sort((a, b) => rang(a) - rang(b))', ''],
   'moins de 5 minutes : l’allure n’y est pas': ['MINUTES = 5', 'MINUTES = 4'],
   'console : sept colonnes dans l’ordre de la maquette': ['<td><b>${v[0]}</b></td><td class="bm-gris">${v[1]}</td>', '<td><b>${v[1]}</b></td><td class="bm-gris">${v[0]}</td>'],

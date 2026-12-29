@@ -72,7 +72,7 @@ async function scenario(code) {
   // l'onglet Bateau : une sortie reçue ne change plus, ses relevés ne sont téléchargés qu'une fois ; un « lancement » = la page rechargée, le stockage du téléphone gardé
   const base = new Map(), tel = [], mem = {}, DB = vraiDB(code['index.html'], base, () => plein); let fiche = null, lente = null, reseau = true, plein = false, ligne = [so('b', 5), so('a', 1)];
   const lancer = async () => { const w = { console, addEventListener() {}, localStorage: { getItem: k => k in mem ? mem[k] : null, setItem: (k, v) => { mem[k] = String(v); } }, document: { addEventListener() {}, visibilityState: 'visible', getElementById: () => ({ classList: { contains: () => false }, addEventListener() {} }) } }, net = v => async () => { if (!reseau) throw new Error('réseau'); return v(); };
-    w.self = w; vm.createContext(w); Object.assign(w, { OT_FLOTTE: { fiches: { bateaux: {} } }, FicheBateau: { Ecran: class { constructor(o) { fiche = o; } } } }); mem['carnet-profil'] = JSON.stringify({ nom: 'E', bateau: 'b31', envoye: true }); vm.runInContext(code['bateau-ecran.js'], w);
+    w.self = w; vm.createContext(w); Object.assign(w, { OT_FLOTTE: { fiches: { bateaux: {} } }, FicheBateau: { Ecran: class { constructor(o) { fiche = o; o.E = this; } } } }); mem['carnet-profil'] = JSON.stringify({ nom: 'E', bateau: 'b31', envoye: true }); vm.runInContext(code['bateau-ecran.js'], w);
     w.BateauEcran.start({ DB, pret: Promise.resolve(), service: { lireBateaux: net(() => []), lireSorties: net(() => ligne), lireProfil: net(() => null), ecrireProfil: net(() => null), releves: id => net(async () => { tel.push(id); if (lente) await lente; return { ins_keys: ['stw'], ins: [[1, 5]] }; })() } }); await pause(); return w.BateauEcran; };
   let B = await lancer(); await Promise.all(['a', 'b', 'a'].map(B.releves)); await pause(); B = await lancer(); const r1 = await B.releves('b'); await B.releves('a');
   R['relevés déjà lus : gardés sur le téléphone, un seul téléchargement par sortie'] = tel.join() === 'a,b' && r1.ins.length === 1;
@@ -83,8 +83,8 @@ async function scenario(code) {
   R['sans réseau, une sortie manque : une phrase, aucun chiffre'] = L3.manque('b') && /pas encore lus/.test(L3.html('b')) && !/ap-cas/.test(L3.html('b'));
   reseau = true; plein = true; B = await lancer(); R['téléphone plein : lus quand même'] = await B.releves('a').then(r => r.ins.length === 1, () => false) && !base.has('a'); plein = false;
   // téléphone retiré, appli restée ouverte : tout part sans attendre la prochaine lecture de la liste, et rien ne revient après coup
-  base.clear(); B = await lancer(); await B.releves('b'); await pause(); const garde = base.size === 1 && JSON.parse(mem['carnet-sorties'] || '[]').length === 2; B.oublier(); await pause();
-  R['téléphone retiré : la liste et les relevés partent tout de suite'] = garde && base.size === 0 && mem['carnet-sorties'] === '[]' && B.sorties().length === 0;
+  base.clear(); B = await lancer(); await B.releves('b'); await pause(); const garde = base.size === 1 && JSON.parse(mem['carnet-sorties'] || '[]').length === 2; fiche.E.rel = { b: {} }; B.oublier(); await pause();
+  R['téléphone retiré : la liste et les relevés partent tout de suite'] = garde && base.size === 0 && mem['carnet-sorties'] === '[]' && B.sorties().length === 0 && Object.keys(fiche.E.rel).length === 0;
   B = await lancer(); let finir; lente = new Promise(r => { finir = r; }); const tard = B.releves('a'); await pause(); B.oublier(); finir(); lente = null; await tard; await pause();
   R['relevés arrivés après le retrait : pas écrits'] = base.size === 0;
   ligne = []; base.set('b', {}); B = await lancer(); R['sortie effacée du service : ses relevés partent'] = base.size === 0 && B.sorties().length === 0;
