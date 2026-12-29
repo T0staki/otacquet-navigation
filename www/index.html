@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="fiche-bateau.css">
 <link rel="stylesheet" href="polaire-reelle.css">
+<link rel="stylesheet" href="apport-polaire.css">
 <link rel="stylesheet" href="traces.css">
 <style>
 /* Instrument de bord, lisible en plein soleil : fond gris d'écume, encre presque noire, un seul accent (orange de balisage). */
@@ -256,6 +257,9 @@ body.bord [data-act="plein"]{display:none!important}
 .c-verdict span{font-size:13px;color:var(--ink2)}
 .c-verdict p{margin:4px 0 0;font-size:16px;line-height:1.4}
 .c-titre{margin:2px 0 0;font-family:var(--fc);font-weight:600;font-size:26px;line-height:1.1}
+.c-apport{display:flex;flex-direction:column;gap:8px}
+.c-apport[hidden]{display:none}
+.c-apport p{margin:0}
 .c-analyse{display:flex;flex-direction:column;gap:4px}
 .c-analyse p{margin:0 0 6px;font-size:15px;line-height:1.45;white-space:pre-line}
 .c-consigne{display:flex;flex-direction:column;gap:6px}
@@ -524,6 +528,7 @@ body.bord [data-act="plein"]{display:none!important}
 <script src="moteur/polaire-reelle.js"></script>
 <script src="moteur/reperes-reels.js"></script>
 <script src="polaire-reelle-ecran.js"></script>
+<script src="apport-polaire.js"></script>
 <script src="bateau-ecran.js"></script>
 <script src="traces-ecran.js"></script>
 <script>

@@ -103,6 +103,8 @@
     else if (e.statut !== 'a_faire') h += '<p class="note">' + esc(e.texte) + '</p>';
     h += '<h2 class="c-titre">' + esc(t.titre) + '</h2>';
     if (t.cle === C.CLE_SORTIE) h += '<p class="note">Cette tâche se coche toute seule quand tu enregistres ta sortie dans l’onglet Trace.</p>';
+    // O'Tacquet : ce que la sortie apporte à la polaire, juste au-dessus de l'analyse (apport-polaire.js)
+    if (sortieDe(t, e)) h += '<div class="card c-apport" id="c-apport" hidden></div>';
     // O'Tacquet : analyse de Claude et prochaines étapes, sous le message court (Bord ne les reçoit pas)
     if (!ctx.bord && v && (v.pour_jeremie || v.prochaines)) h += '<div class="card c-analyse">' +
       (v.pour_jeremie ? '<span class="label">Analyse de Claude</span><p>' + esc(v.pour_jeremie) + '</p>' : '') +
@@ -120,7 +122,22 @@
     $('c-fait').hidden = t.cle === C.CLE_SORTIE;   // cette tâche se coche toute seule quand la sortie arrive au carnet
     $('c-note').oninput = ev => { br.note = ev.target.value; garderBrouillons(); };
     $('c-phplus').onclick = () => prendre(pid => { br.photos.push(pid); garderBrouillons(); dessinerTache(); });
-    afficherPhotos();
+    afficherPhotos(); apport();
+  }
+  // la sortie dont parle l'avis affiché ; rien tant que la plus récente n'est pas arrivée au service
+  function sortieDe(t, e) {
+    if (ctx.bord || e.attente || !root.ApportPolaire || !root.ApportPolaire.disponible()) return null;
+    const l = d.actions.filter(a => a.tache_id === t.id && a.sortie_id), a = e.verif ? l.find(x => x.id === e.verif.action_id) : l.sort((x, y) => x.fait_le < y.fait_le ? -1 : 1).pop();
+    return a ? a.sortie_id : null;
+  }
+  // seul le bloc est redessiné : une note en cours d'écriture ne bouge pas
+  let AP = null;
+  function apport() {
+    const t = d.taches.find(x => x.id === ouverte), place = $('c-apport'), B = root.BateauEcran, id = t && place && B && B.sorties ? sortieDe(t, C.etat(t, d, fileVue())) : null;
+    if (!id || !B.sorties().some(s => s.id === id)) return;
+    AP = AP || root.ApportPolaire.lecteur({ sorties: B.sorties, releves: B.releves });
+    place.hidden = false; place.innerHTML = '<span class="label">Apport à la polaire</span>' + AP.html(id);
+    AP.preparer(id).then(c => { if (c && ouverte === t.id) apport(); });
   }
   async function afficherPhotos() {
     for (const img of document.querySelectorAll('img[data-ph]')) {
@@ -274,5 +291,5 @@
     return op ? (!retenue(op) ? (sautees.has(op.id) ? 'sautee' : 'attente') : root.Accord.choix() ? 'refus' : 'accord') : envoyees.includes(id) ? 'envoyee' : null;
   }
   const sortiesEnFile = () => file.filter(op => op.sortie).map(op => op.tripId);
-  root.CarnetEcran = { service: () => S, pret: () => pret, start, ouvrirNote, dessiner, synchro, ajouterSortie, etatSortie, sortieSupprimee, sortiesEnFile, etat: () => ({ d, file, hors, brouillons }) };
+  root.CarnetEcran = { service: () => S, pret: () => pret, start, ouvrirNote, dessiner, synchro, apport, ajouterSortie, etatSortie, sortieSupprimee, sortiesEnFile, etat: () => ({ d, file, hors, brouillons }) };
 })(typeof self !== 'undefined' ? self : this);

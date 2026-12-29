@@ -1,0 +1,28 @@
+/* Bloc « Apport à la polaire », partagé par la console et O'Tacquet. La console suit son thème (data-theme), l'iPhone le réglage du téléphone. */
+.apport{--ap-f:#5cbf80;--ap-e:#a6dfd0;--ap-n:#e4e9eb;--ap-enc:#0d1417;display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (prefers-color-scheme:dark){.apport{--ap-f:#25783f;--ap-e:#1f7468;--ap-n:#1b333e;--ap-enc:#f2f5f6}}
+[data-theme=jour] .apport{--ap-f:#5cbf80;--ap-e:#a6dfd0;--ap-n:#e4e9eb;--ap-enc:#0d1417}
+[data-theme=nuit] .apport{--ap-f:#25783f;--ap-e:#1f7468;--ap-n:#1b333e;--ap-enc:#f2f5f6}
+.apport p,.apport h4{margin:0}
+.apport p{font-size:15px;line-height:1.45}
+.ap-note{color:var(--ink2)}
+.ap-cas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ap-cas div{background:var(--ap-n);border-radius:10px;padding:8px;display:flex;flex-direction:column;min-width:0}
+.ap-cas span{font-size:12px;line-height:1.25;color:var(--ink2)}
+.ap-cas b{font-family:'Barlow Condensed',Barlow,sans-serif;font-weight:600;font-size:22px;line-height:1.2;white-space:nowrap}
+.ap-deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px 28px}
+.ap-deux h4{font-size:14px;font-weight:600;padding-bottom:6px}
+.ap-deux h4:not(:first-child){padding-top:16px}
+.ap-l{display:flex;justify-content:space-between;gap:12px;font-size:15px;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.ap-grille{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:3px;margin:-3px;font-size:13px;font-variant-numeric:tabular-nums}
+.ap-grille th,.ap-grille td{height:24px;padding:0;border:0;text-align:center;vertical-align:middle}
+.ap-grille th{font-size:12px;font-weight:500;color:var(--ink2);background:none;text-transform:none;letter-spacing:0;white-space:nowrap}
+.ap-grille td{border-radius:4px;background:var(--ap-n);color:var(--ink)}
+.ap-grille td.e,.ap-leg i.e{background:var(--ap-e)}
+.ap-grille td.f,.ap-leg i.f{background:var(--ap-f)}
+.ap-grille td.e,.ap-grille td.f{color:var(--ap-enc)}
+.ap-grille td.f{font-weight:600}
+.ap-leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:12px;color:var(--ink2)}
+.ap-leg span{display:flex;align-items:center;gap:6px}
+.ap-leg i{width:14px;height:14px;border-radius:3px;background:var(--ap-n)}
+@media (max-width:480px){.ap-cas b{font-size:20px}}

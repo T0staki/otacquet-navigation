@@ -182,7 +182,7 @@
       const get = async q => { const r = await this.appel('/rest/v1/' + q); if (!r.ok) throw new Error('lecture refusée (' + r.status + ')'); return r.json(); };
       const [taches, actions, verifications] = await Promise.all([
         get('taches?select=id,bateau,cle,chantier,titre,groupe,genre,comment,quand,pourquoi,statut,origine,ordre,cree_le,difficulte,interet,duree,effort&order=ordre,cree_le'),
-        get('actions?select=id,tache_id,genre,auteur,appli,note,photos,mesures,fait_le&order=fait_le'),
+        get('actions?select=id,tache_id,genre,auteur,appli,note,photos,mesures,fait_le' + (analyse ? ',sortie_id' : '') + '&order=fait_le'),
         get('verifications?select=id,action_id,verdict,message,' + (analyse ? 'pour_jeremie,prochaines,' : '') + 'cree_le&order=cree_le')]);
       return { taches, actions, verifications, le: Date.now() };
     }
