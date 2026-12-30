@@ -403,8 +403,7 @@ body.bord [data-act="plein"]{display:none!important}
     <button class="chip" id="b-back" aria-label="Retour au journal">‹ Journal</button>
     <span class="sub" id="trip-date"></span>
   </div>
-  <div class="map" id="trip-carte" style="flex:0 0 42%"><div id="map2" style="position:absolute;inset:0"></div></div>
-  <div class="scroll"><div id="trip-vue"></div><div id="trip" style="display:flex;flex-direction:column;gap:10px"></div></div>
+  <div class="scroll"><div class="map" id="trip-carte" style="flex:none;height:42vh;margin:-4px calc(-1*max(14px,env(safe-area-inset-right,0px))) 0 calc(-1*max(14px,env(safe-area-inset-left,0px)))"><div id="map2" style="position:absolute;inset:0"></div></div><div id="trip-vue"></div><div id="trip" style="display:flex;flex-direction:column;gap:10px"></div></div>
 </section>
 
 <!-- Carnet de bord : choses à faire, vérifier, photographier pendant les sorties (carnet-ecran.js) -->
