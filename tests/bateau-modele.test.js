@@ -22,6 +22,7 @@ function scenario(code) {
   R['valeur absente : un tiret, jamais un faux zéro'] = l.includes('Bon plein 5 3,00 5,00 −40 % – 4,6°') && l.includes('Largue 7 2,00 – – 1,0° –');
   R['aucune abréviation hors termes du Vulcan'] = !/\bnds\b|\bmin\b/.test(l + t);
   const a = appels, r = s(); B.html(r); B.html(r, true); R['un seul calcul par sortie'] = appels === a + 1;
+  R['relevés reçus comme du texte : rien, sans planter'] = (n => { try { return B.html(s({ ins: '[[1,5]]' })) === '' && appels === n; } catch (e) { return false; } })(appels);
   R['hors polaire ou sans relevé : rien, et rien n’est calculé'] = (n => B.html(s({ hors_polaire: 'spi seul' })) === '' && B.html(s({ ins: [] })) === '' && B.html(s({ ins: null })) === '' && B.html(null) === '' && appels === n)(appels);
   rendu = { cases: CASES.filter(x => Math.round(x.minutes) < 5) }; const court = B.html(s()); rendu = null; const nul = B.html(s()); rendu = 'panne'; let pl = null; try { pl = B.html(s()); } catch (e) {}
   R['aucune allure de 5 minutes, ou calcul en panne : le texte seul'] = court === '' && nul === '' && pl === '';
@@ -41,6 +42,7 @@ const FAUTES = {
   'valeur absente : un tiret, jamais un faux zéro': ["x == null || !isFinite(x) ? '–' : (x < 0", "false ? '–' : (x < 0"],
   'aucune abréviation hors termes du Vulcan': ["' à ' + b + ' nœuds'", "' à ' + b + ' nds'"],
   'un seul calcul par sortie': ['if (!vus.has(s.ins))', 'if (true)'],
+  'relevés reçus comme du texte : rien, sans planter': ['!Array.isArray(s.ins)', '!s.ins'],
   'hors polaire ou sans relevé : rien, et rien n’est calculé': ['s.hors_polaire || ', ''],
   'aucune allure de 5 minutes, ou calcul en panne : le texte seul': ["if (!C.length) return ''", 'if (0) return'],
   'texte malveillant : protégé': ['nom = esc(maj(String(c.allure)))', 'nom = maj(String(c.allure))']

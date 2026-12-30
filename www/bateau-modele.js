@@ -34,7 +34,7 @@
   const vus = new WeakMap(), disponible = () => !!(root.ComparaisonModele && root.Polaire);
   const comparer = s => { const p = root.Polaire.gardee(s.bateau); return p && root.ComparaisonModele.comparer(s, p, (root.OT_REPERES || {})[s.bateau]); };   // la polaire gardée de la version en cours du simulateur
   function html(s, etroit) {
-    if (!s || s.hors_polaire || !s.ins || !s.ins.length || !disponible()) return '';
+    if (!s || s.hors_polaire || !Array.isArray(s.ins) || !s.ins.length || !disponible()) return '';
     if (!vus.has(s.ins)) { let r = null; try { r = comparer(s); } catch (e) { console.warn('Tableau bateau contre modèle : ' + (e && e.message)); } vus.set(s.ins, r); }
     return tableau(vus.get(s.ins), etroit);
   }

@@ -26,13 +26,19 @@ async function scenario(code) {
   R['pendant la lecture : c’est dit, aucun écart'] = /Lecture des relevés…/.test(avant) && !/rejouée/.test(avant);
   // vent mesuré 13 nds, 12 à 10 m : modèle 7 nds, écart −10 % ; sans le ramener, 8 nds et −21 %
   R['écart : vent ramené à 10 m, minutes d’après la durée de chaque fenêtre'] = /2 sorties rejouées/.test(rejeu(E)) && /E1 −10 % 5 minutes/.test(rejeu(E));
-  R['tableau par allure : le calcul partagé, avec les relevés, la polaire et les repères du bateau'] = /10-14 nds travers 1,5 6,30 7,00 −10 % 13,0°/.test(table(E)) && recus.every(x => x.join('|') === 'b|E1|20');
+  R['tableau par allure : le calcul partagé, avec les relevés, la polaire et les repères du bateau'] = /10-14 nds travers 1,5 6,30 7,00 −10 % 10,0°/.test(table(E)) && recus.every(x => x.join('|') === 'b|E1|20');
   const nc = recus.length; E.surimp = ['b', 'a']; const deux = table(E); table(E); R['tableau par allure : refait seulement si le choix change'] = nc === 1 && recus.length === 2 && recus[1][0] === 'b,a' && /travers 4,5 /.test(deux);
   E.surimp = ['b', 'spi']; const avecSpi = table(E); E.surimp = ['spi']; R['sortie hors polaire en surimpression : jamais dans le tableau'] = /travers 1,5 /.test(avecSpi) && !recus.some(x => /spi/.test(x[0])) && table(E) === ''; E.surimp = null;
   const tous = c.Polaire.pointsMesures(E.fen.a), courts = c.Polaire.pointsMesures(E.fen.b), dessin = c.Polaire.dessin({ series: [], vents: [12], mesures: tous.map(m => Object.assign(m, { forme: 'rond', nom: 'a' })), theme: 'jour' });
   R['points mesurés : à partir de 2 minutes, avec leur durée et le vent à 10 m'] = tous.length === 1 && tous[0].minutes === 3 && courts.length === 0 && /6,3 nds à 90° par 12 nds \(3,0 minutes\)/.test(dessin);
   R['hauteur du capteur inconnue : vent gardé tel quel'] = c.Polaire.a10m('swan', rel.a)[0].tws === 13;
   R['relevés déjà en mémoire : pas relus'] = await (async () => { const n = lus.length; await E.preparer(bs); return lus.length === n && n === 3; })();
+
+  R['gîte de la fiche : celle lue au Vulcan, et la phrase le dit'] = /10,0°/.test(table(E)) && !/13,0°/.test(table(E)) && /Gîte lue au Vulcan/.test(texte(E.html(bs)));
+  // calcul en panne : pas de tableau, un seul avertissement, et le reste de la fiche s'affiche
+  { const vrai = c.ComparaisonModele.comparer, avertis = [], cons = c.console; c.console = { warn: t => avertis.push(t) }; c.ComparaisonModele.comparer = () => { throw new Error('panne du calcul'); };
+    let e2 = ''; try { E.comp = {}; e2 = texte(E.html(bs)) + texte(E.html(bs)); } catch (e) {} c.ComparaisonModele.comparer = vrai; c.console = cons; E.comp = {};
+    R['calcul en panne : pas de tableau, et le reste de la fiche s’affiche'] = /se rapproche-t-il/.test(e2) && !/par force de vent et par allure/.test(e2) && avertis.length === 1; }
 
   // réseau coupé pendant la lecture : une seule sortie manque
   panne = ['a']; E = neuf(); minuteries.length = 0; redessins = 0; await E.preparer(bs); const h = texte(E.html(bs)), manque = /pas encore lus sur cet appareil/;
@@ -51,6 +57,8 @@ const P = 'polaire.js', B = 'fiche-bateau.js', FAUTES = {
   'pendant la lecture : c’est dit, aucun écart': [B, "'Lecture des relevés…'", "''"],
   'écart : vent ramené à 10 m, minutes d’après la durée de chaque fenêtre': [B, 'root.Polaire.a10m(s.bateau, PR.fenetres(PR.lignes(Object.assign({}, r, { id: s.id }))))', 'PR.fenetres(PR.lignes(Object.assign({}, r, { id: s.id })))'],
   'tableau par allure : le calcul partagé, avec les relevés, la polaire et les repères du bateau': [B, 'mod, (root.OT_REPERES || {})[b.id])', 'mod, {})'],
+  'gîte de la fiche : celle lue au Vulcan, et la phrase le dit': [B, "c.giteLue == null ? '–' : fr(c.giteLue)", "c.gite == null ? '–' : fr(c.gite)"],
+  'calcul en panne : pas de tableau, et le reste de la fiche s’affiche': [B, "catch (e) { console.warn('Calcul en panne, bateau contre modèle : ' + (e && e.message)); }", 'finally {}'],
   'tableau par allure : refait seulement si le choix change': [B, ' || this.comp[b.id].cle !== cle', ''],
   'sortie hors polaire en surimpression : jamais dans le tableau': [B, 's.bateau === b.id && !s.hors_polaire); if (!this.fenDe', 's.bateau === b.id); if (!this.fenDe'],
   'points mesurés : à partir de 2 minutes, avec leur durée et le vent à 10 m': [P, 'stables(l) >= 2', 'l.length >= 2'],
