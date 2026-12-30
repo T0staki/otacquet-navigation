@@ -13,7 +13,7 @@ async function journal(maintenant, trips, distantes, supprimees, code, o) {
   vm.runInContext(`{ const D = Date; Date = class extends D { constructor(...a) { a.length ? super(...a) : super(${maintenant}); } static now() { return ${maintenant}; } }; }`, c);
   for (const f of ['trace.js', 'traces.js', 'traces-ecran.js', 'carte-simple.js', 'fond-carte.js', 'carte-sorties.js']) vm.runInContext(lireF(f), c);
   if (o.periode) c.CarteSorties.garderPeriode(o.periode);
-  vm.runInContext('var J = self.Journal; TracesEcran.start({ service: { session: { uid: "moi" }, estMembre: async () => null }, pret: Promise.resolve(), DB, bord: false, bateau: () => "b31" });' + (code || CODE) + ';self.openLog = openLog;', c);
+  vm.runInContext('var J = self.Journal; TracesEcran.start({ service: ' + (o.site ? 'null' : '{ session: { uid: "moi" }, estMembre: async () => null }') + ', pret: Promise.resolve(), DB, bord: false, bateau: () => "b31" });' + (code || CODE) + ';self.openLog = openLog;', c);
   await c.openLog(); return el.innerHTML;
 }
 const H = 3600000, so = (id, t, nm, x) => Object.assign({ id, name: 'S' + id, bateau: 'b31', start: t + 0.252, end: t + 4 * H, stats: { distanceNM: nm, durationS: 14400, movingS: 14000, avgKn: 5 }, pts: [] }, x);
@@ -40,7 +40,7 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
   h = await journal(DEC, quatre, [], [], null, {});
   ok(h.startsWith('<div class="card carte-log" id="log-carte">') && !/class="trip sel"|aria-pressed="true"/.test(h), 'à l’ouverture : la carte tout en haut, rien de choisi');
   const q = await journal(DEC, quatre, [], [], null, { sansReponse: true }); ok(q.startsWith('<div class="card carte-log" id="log-carte"></div><QUESTION>') && h.endsWith('<QUESTION>'), 'question de l’envoi sans réponse : juste sous la carte ; ensuite, en bas');
-  // Bord (Jérémie, 30/12/2026) : la même liste et le même bilan que dans O'Tacquet, tous téléphones réunis ; restent à lui la question avant la carte et la note sous la carte
+  // Bord (Jérémie, 30/12/2026) : la même liste et le même bilan que dans O'Tacquet, tous téléphones réunis ; seule la question de l’envoi, avant la carte, reste à lui
   const pere = (n, t, x) => so('d:' + n, t, 7, Object.assign({ sid: n, appareil: 'pere', auteur: 'Père (Bord)', pts: P }, x)), recues = [pere('x', Date.UTC(2026, 11, 22, 9)), pere('y', Date.UTC(2026, 2, 3, 9)), so('s:w', Date.UTC(2026, 11, 21, 9), 4, { sid: 'w', appareil: 'tiers', auteur: 'Tiers (Bord)' }), pere('z', Date.UTC(2026, 11, 23, 9), { bateau: 'swan' })];
   const enBord = async (o, code) => { let r = null; const h = await journal(DEC, (o.trips || quatre), o.sansRecues ? [] : recues, o.sup || [], code, Object.assign({ bord: true, surCarte: (l, note) => { r = { l, note }; } }, o)); return { h, carte: r && r.l.map(t => t.id).join(), note: r && r.note, place: o.place }; };
   const toutId = x => [...x.matchAll(/ data-id="([^"]+)"/g)].map(m => m[1]).join(), CARTE = '<div class="card carte-log" id="log-carte"></div>';
@@ -57,7 +57,10 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
     'sans réseau : c’est dit, et rien quand tout va bien': async c => /Sans réseau/.test((await enBord({ horsReseau: true }, c)).note) && (await enBord({}, c)).note === '',
     'carte en panne : la liste et la question restent, et c’est dit': async c => { const place = {}, b = await enBord({ panne: true, sansReponse: true, place }, c).catch(() => ({ h: '' })); return /n’a pas pu s’afficher/.test(place.innerHTML || '') && b.h.startsWith('<QUESTION>') && toutId(b.h).startsWith('d:x,s:w,1,2'); }
   };
+  const noteDe = async (o, c) => { let n = null; await journal(DEC, quatre, o.sansRecues ? [] : recues, [], c, Object.assign({ surCarte: (l, note) => { n = note; } }, o)); return n; };
+  essais['la même phrase sous la carte dans O’Tacquet ; sur le site, rien'] = async c => { for (const o of [{ retire: true, sansRecues: true }, { retire: true }, { horsReseau: true }, {}]) if ((await noteDe(o, c)) !== (await enBord(o, c)).note) return false; return /pas validé/.test(await noteDe({ retire: true }, c)) && (await noteDe({ horsReseau: true, site: true }, c)) === ''; };
   const fautes = {
+    'la même phrase sous la carte dans O’Tacquet ; sur le site, rien': ["une ? '' : noteCarte(toutes)", "BORD ? noteCarte(toutes) : ''"],
     'la question d’abord, la carte dessous': ['(BORD ? question + place : place + question)', '(place + question)'],
     'une fois répondu, la carte en haut, la question en bas': ['if (c) h += accord;', 'if (false) h += accord;'],
     'la carte reçoit ses traces et celles des autres, du bateau seulement': ['const toutes = une ? trips : V.bateau.map(x => x.t)', 'const toutes = une ? trips : trips.concat(distantes)'],
@@ -75,6 +78,12 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
     ok(await essais[n](CODE), 'Bord : ' + n); ok(la && (await essais[n](CODE.replace(a, () => b))) === false, 'contre-épreuve ' + (la ? 'vue' : 'introuvable') + ' : ' + n);
   }
   ok((await journal(DEC, [], [], [], null, { bord: true, surCarte: l => { lues = l; } })).includes('Aucune sortie enregistrée') && lues === null, 'Bord sans aucune sortie : pas de carte, la phrase d’accueil');
+  // écran Trace de Bord : une fois les relevés partis, et alors seulement, la carte dit où lire l'analyse
+  const ENVOI = prendre(/^async function bordEnvoi\([^]*?\n}\n/m, 'bordEnvoi');
+  const envoi = async (e, choix, code) => { const p = {}, c = { BORD: true, NATIVE: false, rec: { state: 'idle' }, $: i => p[i] || (p[i] = {}), DB: { all: async () => [so(1, DEC, 5)] }, J: { milles: x => String(x) }, CarnetEcran: { etatSortie: () => e, service: () => ({}) }, Accord: { choix: () => choix } }; c.window = c; vm.createContext(c); vm.runInContext((code || ENVOI) + ';self_ = bordEnvoi;', c); await c.self_(); return p['bord-envoi-p'].textContent; };
+  const dit = /L’analyse s’affichera dans le Journal\./, phrase = async c => dit.test(await envoi('envoyee', 'oui', c)) && dit.test(await envoi('envoyee', null, c)) && !(await Promise.all(['attente', 'sautee', 'accord', 'refus', null].map(e => envoi(e, 'oui', c)))).some(x => dit.test(x));
+  ok(await phrase(), 'Bord, relevés partis : l’analyse s’affichera dans le Journal ; pas dit avant');
+  ok(!(await phrase(ENVOI.replace(/ L’analyse s’affichera dans le Journal\.'\n/, "'\n"))) && !(await phrase(ENVOI.replace("e === 'attente' ? '", "e === 'attente' ? 'L’analyse s’affichera dans le Journal. "))), 'contre-épreuves vues : phrase absente, ou dite avant l’envoi');
   // la carte pour de vrai : placerEnsemble, oublierCarte et CarteSorties tels quels, dans une page et un Leaflet simulés qui comptent les cartes vivantes
   const vraies = [prendre(/^function oublierCarte\([^]*?\n}\n/m, 'oublierCarte'), prendre(/^function placerEnsemble\([^]*?\n}\n/m, 'placerEnsemble'), prendre(/^function marquerChoisies\([^]*?\n}\n/m, 'marquerChoisies'), prendre(/^let ensemble = null;$/m, 'ensemble')].join('\n');
   async function panne(code) {
