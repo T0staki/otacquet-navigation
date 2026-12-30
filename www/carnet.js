@@ -38,6 +38,10 @@
     return op;
   }
 
+  function resume(s) {
+    const h = s.duree_s ? Math.floor(s.duree_s / 3600) + ' h ' + String(Math.round(s.duree_s / 60) % 60).padStart(2, '0') : '';
+    return 'Sortie « ' + s.nom + ' » envoyée : ' + s.ins.length + (s.ins.length > 1 ? ' relevés' : ' relevé') + ' du B&G' + (s.distance_nm != null ? ', ' + String(s.distance_nm).replace('.', ',') + ' M' : '') + (h ? ' en ' + h : '') + '.';
+  }
   // une sortie enregistrée : ses relevés du B&G (jamais de position), et la tâche « Enregistrer la sortie » cochée si on la connaît
   function nouvelleSortie(o) {
     const t = o.trip, keys = (t.insKeys || []).slice(), garder = keys.map(k => !/^(lat|lon|latitude|longitude)$/i.test(k));
@@ -47,9 +51,7 @@
       duree_s: t.stats ? Math.round(t.stats.durationS) : null, ins_keys: keys.filter((_, i) => garder[i]),
       phrases_lues: t.bg && t.bg.lues >= 0 ? t.bg.lues : null, phrases_rejetees: t.bg && t.bg.rejetees >= 0 ? t.bg.rejetees : null, phrases_types: t.bg && t.bg.types ? t.bg.types : null,
       ins: (t.ins || []).map(r => [r[0]].concat(r.slice(1).filter((_, i) => garder[i]))) };
-    const h = sortie.duree_s ? Math.floor(sortie.duree_s / 3600) + ' h ' + String(Math.round(sortie.duree_s / 60) % 60).padStart(2, '0') : '';
-    const op = o.tacheId ? nouvelleAction({ tacheId: o.tacheId, genre: 'fait', bord: o.bord, nom: o.nom, now: o.now,
-      note: 'Sortie « ' + sortie.nom + ' » envoyée : ' + sortie.ins.length + (sortie.ins.length > 1 ? ' relevés' : ' relevé') + ' du B&G' + (sortie.distance_nm != null ? ', ' + String(sortie.distance_nm).replace('.', ',') + ' M' : '') + (h ? ' en ' + h : '') + '.' })
+    const op = o.tacheId ? nouvelleAction({ tacheId: o.tacheId, genre: 'fait', bord: o.bord, nom: o.nom, now: o.now, note: resume(sortie) })
       : { id: uuid(), action: null, photos: [] };
     if (op.action) op.action.sortie_id = sortie.id;
     op.sortie = sortie; op.tripId = t.id;   // tripId : la sortie dans le journal du téléphone (écran Trace de Bord : envoyée ou en attente)
@@ -63,6 +65,12 @@
     if (!op.sortie || op.sortie.ins) return op;   // file d'une version plus ancienne : les relevés y sont encore
     if (!trip || !trip.ins || !trip.ins.length) return null;
     return Object.assign({}, op, { sortie: Object.assign({}, op.sortie, { ins: nouvelleSortie({ trip }).sortie.ins }) });
+  }
+
+  // sortie enregistrée quand le téléphone n'avait pas encore la liste (pas validé, ou retiré puis validé de nouveau) : la tâche est cochée au moment de l'envoi, sinon Claude n'analyserait jamais la sortie
+  function cocher(op, tacheId) {
+    if (!op || !op.sortie || op.action || !tacheId) return op;
+    const s = op.sortie; return Object.assign({}, op, { action: { id: op.id, id_client: op.id, tache_id: tacheId, genre: 'fait', appli: s.appli, auteur: s.auteur, note: resume(s), mesures: null, fait_le: s.fin, sortie_id: s.id } });
   }
 
   // état d'une tâche vu du téléphone : statut du service, corrigé par ce qui attend dans la file
@@ -86,9 +94,9 @@
   const effort = t => [DIFF[t.difficulte], t.duree, INTERET[t.interet]].filter(Boolean).join(' · ');
   // notes de bord (02/11/2026) : une tâche permanente par bateau, « notes-bord/<bateau> », jamais dans la liste ni dans le compte : on y accède par le bouton Note
   const CLE_NOTES = 'notes-bord/', estNotes = t => String(t.cle || '').startsWith(CLE_NOTES);
-  // les notes du bateau, plus récentes d'abord, avec la réponse de Claude ; celles encore sur le téléphone en tête
+  // les notes du bateau, plus récentes d'abord, avec la réponse de Claude ; celles encore sur le téléphone en tête. Sans la tâche (téléphone pas validé) : celles du téléphone seulement
   function notes(d, file, tacheId) {
-    const enFile = (file || []).filter(op => op.action && op.action.tache_id === tacheId).map(op => ({ id: op.action.id, auteur: op.action.auteur, note: op.action.note, fait_le: op.action.fait_le, attente: true }));
+    const enFile = (file || []).filter(op => op.action && (tacheId ? op.action.tache_id === tacheId : op.action.genre === 'note' && !op.tache)).map(op => ({ id: op.action.id, auteur: op.action.auteur, note: op.action.note, fait_le: op.action.fait_le, attente: true }));
     const envoyees = d.actions.filter(a => a.tache_id === tacheId && a.note && !enFile.some(x => x.id === a.id)).map(a => {
       const v = d.verifications.filter(x => x.action_id === a.id).sort((x, y) => x.cree_le < y.cree_le ? -1 : 1).pop();
       return { id: a.id, auteur: a.auteur, note: a.note, fait_le: a.fait_le, verif: v || null };
@@ -241,6 +249,6 @@
     return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('photo illisible')), 'image/jpeg', 0.85));
   }
 
-  const api = { CLE_NOTES, estNotes, notes, LIMITE_NOTES, notesRestantes,CLE_SORTIE, GROUPES, RESERVE, GENRES, MESURES, DIFF, INTERET, effort, auteur, uuid, mesuresBG, lireFile, nouvelleAction, nouvelAjout, nouvelleSortie, alleger, completer, etat, resteAFaire, grouper, filtres, Service, reduire };
+  const api = { CLE_NOTES, estNotes, notes, LIMITE_NOTES, notesRestantes,CLE_SORTIE, GROUPES, RESERVE, GENRES, MESURES, DIFF, INTERET, effort, auteur, uuid, mesuresBG, lireFile, nouvelleAction, nouvelAjout, nouvelleSortie, alleger, completer, cocher, etat, resteAFaire, grouper, filtres, Service, reduire };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Carnet = api;
 })(typeof self !== 'undefined' ? self : this);

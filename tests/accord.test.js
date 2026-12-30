@@ -41,7 +41,7 @@ const seuls = t => t.envois.filter(x => SEULS.includes(x)), combien = (t, x) => 
   // retrait appris par le Carnet : les traces des autres partent aussitôt, sans attendre la vérification des traces (10 minutes) ; sans réseau, elles restent
   const retrait = async faute => { const t = telephone({ autres: [], trips: [sortie(1)] }), c = ouvrir(t, faute); await pause(); await c.sync(); t.autres = [{ id: 'd:x', sid: 'x', appareil: 'v', start: 5e6, bateau: 'b31', stats: {}, pts: [] }];
     t.membre = false; t.reseau = false; await c.CarnetEcran.synchro(); await pause(); const garde = t.autres.length; t.reseau = true; await c.CarnetEcran.synchro(); await pause(); return garde === 1 && t.autres.length === 0 && t.trips.length === 1; };
-  assert.strictEqual(await retrait(), true); assert.strictEqual(await retrait(['carnet-ecran.js', 'if (root.TracesEcran) root.TracesEcran.synchro(true); return;', 'return;']), false); dit('retrait appris par le Carnet : les traces des autres partent aussitôt (contre-épreuve vue)');
+  assert.strictEqual(await retrait(), true); assert.strictEqual(await retrait(['carnet-ecran.js', 'if (root.TracesEcran) root.TracesEcran.synchro(true);', '']), false); dit('retrait appris par le Carnet : les traces des autres partent aussitôt (contre-épreuve vue)');
   // jamais répondu
   let t = telephone(), a = ouvrir(t); await pause();
   a.finir(sortie(1)); a.noter(); await a.suivre(); await a.sync();

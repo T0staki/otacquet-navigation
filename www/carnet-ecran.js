@@ -38,21 +38,44 @@
   const fileVue = () => file.map(op => retenue(op) ? Object.assign({}, op, { retenue: true }) : op);
   const brouillon = id => brouillons[id] || (brouillons[id] = { note: '', photos: [] });
 
+  // les tâches ajoutées encore dans la file restent visibles
+  const ajoutsEnFile = () => { for (const op of file) if (op.tache && !d.taches.some(t => t.id === op.tache.id)) d.taches.push(Object.assign({ ordre: 100, cree_le: op.action.fait_le }, op.tache)); };
+  // téléphone retiré dans la console : ce qu'il avait reçu (tâches, notes de tous, réponses, analyses, photos affichées) s'en va. La file, les photos à envoyer et les brouillons sont à lui : ils restent
+  function oublier() {
+    d = { taches: [], actions: [], verifications: [], le: 0 }; filtre = 'Tout'; LS.set('carnet-cache', 'null'); ajoutsEnFile();
+    for (const id of ['c-tache', 'n-liste']) $(id).innerHTML = '';   // écrans fermés, redessinés à leur ouverture
+    for (const [k, u] of urls) if (k.startsWith('s:')) { URL.revokeObjectURL(u); urls.delete(k); }
+  }
+  // téléphone validé ? Seul un « oui » clair (true) laisse partir la file, seul un « non » clair (false) efface ; une panne lève une erreur, une réponse douteuse laisse en attente
+  async function valide() {
+    const m = await S.estMembre(); attente = m !== true; if (!attente) return true;
+    hors = false; if (m === false) oublier();
+    if (root.TracesEcran) root.TracesEcran.synchro(true);   // les traces des autres partent tout de suite, sans attendre leur prochaine vérification
+    return false;
+  }
+  async function lireListe() {
+    d = await S.lire(!ctx.bord);
+    const b = qui().bateau; if (b) d.taches = d.taches.filter(t => !t.bateau || t.bateau === b);   // les tâches du bateau du profil
+    LS.set('carnet-cache', JSON.stringify(d));
+  }
+  const tacheSortie = s => { const t = d.taches.find(x => x.cle === C.CLE_SORTIE && (!s || !x.bateau || x.bateau === s.bateau)); return t && t.id; };
+
   async function synchro() {
     if (occupe || !S) return; occupe = true;
     await pret;
     try {
-      attente = !(await S.estMembre());
-      if (attente) { hors = false; if (root.TracesEcran) root.TracesEcran.synchro(true); return; }   // téléphone retiré : les traces des autres partent tout de suite, sans attendre leur prochaine vérification
+      if (!await valide()) return;
       for (const [id, v] of sautees) if (v === 'illisible') sautees.delete(id);
+      if (!d.le && file.some(op => op.sortie && !op.action && aPartir(op))) await lireListe();   // pour cocher leur tâche
       let op;
       while ((op = file.find(aPartir))) {   // une sortie sans accord ou sautée ne bloque pas ce qui est derrière elle
         let parti = false, trip = null;
         if (op.sortie && !op.sortie.ins) try { trip = await ctx.sortie(op.tripId); } catch (e) { sautees.set(op.id, 'illisible'); continue; }
-        try { const plein = C.completer(op, trip); if (plein) { await S.envoyer(plein, pid => PDB.get(pid)); parti = true; } }
+        try { const plein = C.cocher(C.completer(op, trip), op.sortie && tacheSortie(op.sortie)); if (plein) { await S.envoyer(plein, pid => PDB.get(pid)); parti = true; } }
         catch (e) {
           if (e.accord) continue;   // accord retiré pendant l'envoi : la sortie reste dans la file
           if (!e.definitif) throw e;
+          if (!await valide()) return;   // retiré pendant l'envoi : c'est la raison du refus, rien n'est jeté
           if (op.sortie) { sautees.set(op.id, 'refusee'); continue; }   // rien ne se perd : la sortie reste dans la file
           erreurs.push(e.message);
           // note de bord refusée (limite du service après une réinstallation, par exemple) : son texte revient dans le brouillon
@@ -61,9 +84,7 @@
         const faite = op; file = file.filter(x => x !== faite); garderFile(); for (const pid of op.photos) PDB.del(pid).catch(() => {});
         if (parti && op.tripId != null) { envoyees = envoyees.filter(x => x !== op.tripId).concat([op.tripId]).slice(-20); LS.set('carnet-sorties-envoyees', JSON.stringify(envoyees)); if (ctx.surEnvoi) ctx.surEnvoi(); }
       }
-      d = await S.lire(!ctx.bord);
-      const b = qui().bateau; if (b) d.taches = d.taches.filter(t => !t.bateau || t.bateau === b);   // les tâches du bateau du profil
-      LS.set('carnet-cache', JSON.stringify(d)); hors = false;
+      await lireListe(); hors = false;
     } catch (e) { hors = true; }
     finally { occupe = false; dessiner(); if ($('v-note') && $('v-note').classList.contains('on')) dessinerNote(); }
   }
@@ -87,7 +108,7 @@
       '<button class="c-item' + (e.fini ? ' fini' : '') + '" data-tache="' + t.id + '">' + icone(t.genre) +
       '<span class="c-txt"><b>' + esc(t.titre) + '</b><span>' + esc(e.texte) + '</span>' + (!ctx.bord && !e.fini && C.effort(t) ? '<span class="c-diff' + (t.difficulte === 3 ? ' dur' : '') + '">' + esc(C.effort(t)) + '</span>' : '') + (e.statut === 'a_refaire' ? '<em class="c-refaire">Claude : à refaire</em>' : '') + '</span>' +
       (e.statut === 'valide' ? COCHE : e.fini && e.statut !== 'reserve' ? ATTENTE : '') + '</button>').join('')).join('')
-      : '<div class="card empty">' + (d.le ? 'Rien à faire pour l’instant. Touche + pour ajouter ce que tu as vu à bord.' : hors ? 'Pas encore de liste : il faut du réseau une première fois.' : 'Chargement du carnet…') + '</div>';
+      : '<div class="card empty">' + (d.le ? 'Rien à faire pour l’instant. Touche + pour ajouter ce que tu as vu à bord.' : attente ? 'Le carnet s’affichera ici quand Jérémie aura validé ce téléphone.' : hors ? 'Pas encore de liste : il faut du réseau une première fois.' : 'Chargement du carnet…') + '</div>';
   }
 
   /* ---------- Une tâche ---------- */
@@ -198,12 +219,12 @@
     $('n-ok').disabled = !txt || !t || dictee || !reste;
     if (!reste) $('n-etat').textContent = 'Limite de ' + C.LIMITE_NOTES + ' notes par jour atteinte. La note reste ici ; tu pourras l’envoyer demain.';
     $('n-dicter').hidden = !ctx.dictee; $('n-dicter').textContent = dictee ? 'Arrêter la dictée' : 'Dicter';
-    if (!t) $('n-etat').textContent = 'Il faut du réseau une première fois pour ouvrir les notes de bord. La note reste ici en attendant.';
-    const l = t ? C.notes(d, file, t.id) : [];
+    if (!t) $('n-etat').textContent = attente ? 'Ce téléphone attend la validation de Jérémie. La note reste ici en attendant.' : 'Il faut du réseau une première fois pour ouvrir les notes de bord. La note reste ici en attendant.';
+    const l = C.notes(d, file, t && t.id);
     $('n-liste').innerHTML = l.length ? l.map(n => {
       const v = n.verif;
       return '<div class="card c-note-item"><span class="sub">' + esc(n.auteur || '') + ' · ' + new Date(n.fait_le).toLocaleDateString('fr-FR') + ' ' + hm(n.fait_le) + '</span><p>' + esc(n.note) + '</p>' +
-        (n.attente ? '<p class="note">Gardée sur le téléphone, envoyée au retour du réseau.</p>' : !v ? (attendReponse(n) ? '<p class="note c-lit">Claude lit la note<span class="c-points" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>' : '<p class="note">En attente de Claude.</p>') :
+        (n.attente ? '<p class="note">Gardée sur le téléphone, envoyée ' + (attente ? 'dès la validation' : 'au retour du réseau') + '.</p>' : !v ? (attendReponse(n) ? '<p class="note c-lit">Claude lit la note<span class="c-points" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>' : '<p class="note">En attente de Claude.</p>') :
           '<div class="c-verdict' + (v.verdict === 'valide' ? ' bon' : '') + '"><span>Claude · ' + hm(v.cree_le) + '</span><p>' + esc(v.message) + '</p></div>' +
           (!ctx.bord && v.pour_jeremie ? '<details><summary class="note">Analyse de Claude</summary><p class="note">' + esc(v.pour_jeremie) + '</p>' + (v.prochaines ? '<p class="note"><b>Prochaines étapes.</b> ' + esc(v.prochaines) + '</p>' : '') + '</details>' : '')) + '</div>';
     }).join('') : '<p class="note">Aucune note pour l’instant.</p>';
@@ -236,8 +257,7 @@
     try { brouillons = JSON.parse(LS.get('carnet-brouillons') || '{}') || {}; } catch (e) { brouillons = {}; }
     try { envoyees = JSON.parse(LS.get('carnet-sorties-envoyees') || '[]') || []; } catch (e) { envoyees = []; }
     try { const c = JSON.parse(LS.get('carnet-cache') || 'null'); if (c && Array.isArray(c.taches)) d = c; } catch (e) {}
-    // les tâches ajoutées encore dans la file restent visibles
-    for (const op of file) if (op.tache && !d.taches.some(t => t.id === op.tache.id)) d.taches.push(Object.assign({ ordre: 100, cree_le: op.action.fait_le }, op.tache));
+    ajoutsEnFile();
     $('c-liste').addEventListener('click', e => { const b = e.target.closest('[data-tache]'); if (b) ouvrir(b.dataset.tache); });
     $('c-filtres').addEventListener('click', e => { const b = e.target.closest('[data-filtre]'); if (b) { filtre = b.dataset.filtre; dessiner(); } });
     $('c-retour').onclick = () => { ouverte = null; ctx.tab('car'); dessiner(); };
@@ -275,8 +295,7 @@
   // appelée à « Enregistrer » une sortie (index.html) : relevés du B&G vers le carnet, tâche « Enregistrer la sortie » cochée
   function ajouterSortie(trip) {
     if (!S || !trip || !trip.ins || !trip.ins.length) return;
-    const t = d.taches.find(x => x.cle === 'trace-bg/enregistrement');
-    file.push(C.alleger(C.nouvelleSortie({ trip, bord: ctx.bord, nom: qui().nom, bateau: qui().bateau, tacheId: t && t.id })));
+    file.push(C.alleger(C.nouvelleSortie({ trip, bord: ctx.bord, nom: qui().nom, bateau: qui().bateau, tacheId: tacheSortie() })));
     garderFile(); dessiner(); if (ctx.surEnvoi) ctx.surEnvoi(); synchro();
   }
   // sortie supprimée du téléphone avant d'être partie : ses relevés ne partent plus
