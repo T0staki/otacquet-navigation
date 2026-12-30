@@ -7,7 +7,10 @@
 .bm thead th{padding:4px 6px;font-size:13px;color:var(--ink2);vertical-align:bottom}
 .bm tr>:first-child{text-align:left;padding-left:0}
 .bm tr>:last-child{padding-right:0}
-.bm thead .bm-g{text-align:center;border-bottom:1px solid var(--line)}
+/* un filet par groupe, STW puis Gîte, séparés par un petit espace */
+.bm thead .bm-g{position:relative;text-align:center}
+.bm thead .bm-g::after{content:"";position:absolute;left:24px;right:6px;bottom:0;border-bottom:1px solid var(--line)}
+.bm thead .bm-g:last-child::after{right:0}
 .bm tbody tr:not(:first-child)>*{border-top:1px solid var(--line)}
 .bm .bm-vent{padding-top:14px;font-size:14px;font-weight:600;color:var(--ink2)}
 .bm b{font-weight:600}

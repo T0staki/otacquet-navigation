@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ORDRE = ['près', 'bon plein', 'travers', 'largue', 'portant'], MINUTES = 5;   // du près au portant ; en dessous de 5 minutes, une allure ne dit presque rien
+  const ORDRE = ['près', 'bon plein', 'travers', 'largue', 'portant'], MINUTES = 5;   // du près au portant ; en dessous de 5 minutes, arrondies comme à l'affichage et dans le compte rendu, une allure ne dit presque rien
   const rang = c => { const i = ORDRE.indexOf(c.allure); return i < 0 ? ORDRE.length : i; }, maj = t => t.charAt(0).toUpperCase() + t.slice(1);
   const nb = (x, d, u) => x == null || !isFinite(x) ? '–' : (x < 0 && +x.toFixed(d) ? '−' : '') + Math.abs(x).toFixed(d).replace('.', ',') + (u || '');
   const vent = ([a, b]) => a <= 0 ? 'Vent jusqu’à ' + b + ' nœuds' : b >= 60 ? 'Vent de plus de ' + a + ' nœuds' : 'Vent de ' + a + ' à ' + b + ' nœuds';
@@ -17,7 +17,7 @@
   const deux = (a, b) => `<b>${a}</b><small>${b}</small>`;
   // etroit : la mise en page de l'iPhone, quatre colonnes, la valeur du modèle sous celle du bateau
   function tableau(r, etroit) {
-    const C = ((r && r.cases) || []).filter(c => c.minutes >= MINUTES), G = {}; if (!C.length) return '';
+    const C = ((r && r.cases) || []).filter(c => Math.round(c.minutes) >= MINUTES), G = {}; if (!C.length) return '';
     for (const c of C) (G[c.vent.join('-')] = G[c.vent.join('-')] || []).push(c);
     const tete = etroit
       ? '<tr><th scope="col" class="bm-a">Allure</th><th scope="col">STW<small>bateau / modèle</small></th><th scope="col" class="bm-e">Écart</th><th scope="col">Gîte<small>bateau / modèle</small></th></tr>'
