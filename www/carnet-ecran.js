@@ -107,8 +107,8 @@
     if (sortieDe(t, e)) h += '<div class="card c-apport" id="c-apport" hidden></div>';
     // O'Tacquet : analyse de Claude et prochaines étapes, sous le message court (Bord ne les reçoit pas)
     if (!ctx.bord && v && (v.pour_jeremie || v.prochaines)) h += '<div class="card c-analyse">' +
-      (v.pour_jeremie ? '<span class="label">Analyse de Claude</span>' + (sortieDe(t, e) ? '<div id="c-modele" hidden></div>' : '') + '<p>' + esc(v.pour_jeremie) + '</p>' : '') +
-      (v.prochaines ? '<span class="label">Prochaines étapes</span><p>' + esc(v.prochaines) + '</p>' : '') + '</div>';
+      (v.pour_jeremie ? '<span class="label">Analyse de Claude</span>' + (sortieDe(t, e) ? '<div id="c-modele" hidden></div>' : '') + root.AnalyseSortie.texte(v.pour_jeremie) : '') +
+      root.AnalyseSortie.suite(v) + '</div>';
     if (!ctx.bord && C.effort(t)) h += '<div class="card c-effort"><span class="c-diff' + (t.difficulte === 3 ? ' dur' : '') + '">' + esc(C.effort(t)) + '</span>' + (t.effort ? '<p>' + esc(t.effort) + '</p>' : '') + '</div>';
     if (t.comment || t.quand || t.pourquoi) h += '<div class="card c-consigne">' + (t.comment ? '<p><b>Comment.</b> ' + esc(t.comment) + '</p>' : '') + (t.quand ? '<p><b>Quand.</b> ' + esc(t.quand) + '</p>' : '') + (t.pourquoi ? '<p class="pq"><b>Pourquoi.</b> ' + esc(t.pourquoi) + '</p>' : '') + '</div>';
     const envoyees = photosDe(t).map(ch => ({ cle: 's:' + ch, ch })), locales = br.photos.map(pid => ({ cle: 'l:' + pid, pid }));
@@ -130,22 +130,10 @@
     const l = d.actions.filter(a => a.tache_id === t.id && a.sortie_id), a = e.verif ? l.find(x => x.id === e.verif.action_id) : l.sort((x, y) => x.fait_le < y.fait_le ? -1 : 1).pop();
     return a ? a.sortie_id : null;
   }
-  // seul le bloc est redessiné : une note en cours d'écriture ne bouge pas
-  let AP = null;
+  // les deux blocs chiffrés (analyse-sortie.js) : une note en cours d'écriture ne bouge pas
   function apport() {
-    const t = d.taches.find(x => x.id === ouverte), place = $('c-apport'), B = root.BateauEcran, id = t && place && B && B.sorties ? sortieDe(t, C.etat(t, d, fileVue())) : null;
-    if (!id || (B.lues() && !B.sorties().some(s => s.id === id))) { if (place) { place.hidden = true; place.innerHTML = ''; } modele(null); return; }   // effacée du service, téléphone retiré : pas de bloc
-    modele(id);
-    AP = AP || root.ApportPolaire.lecteur({ sorties: B.sorties, releves: B.releves });
-    place.hidden = false; place.innerHTML = '<span class="label">Apport à la polaire</span>' + AP.html(id, B.lues() === false);
-    AP.preparer(id).then(c => { if (!c || ouverte !== t.id) return; apport(); if (AP.manque(id)) setTimeout(() => { if (ouverte === t.id) apport(); }, 31000); });   // sans réseau : réessayé tant que la tâche est ouverte
-  }
-  // le tableau « bateau contre modèle », dans l'analyse (bateau-modele.js) ; relevés illisibles : le texte seul, et le bloc au-dessus réessaie
-  function modele(id) {
-    const place = $('c-modele'), B = root.BateauEcran, BM = root.BateauModele; if (!place) return;
-    const mettre = h => { place.innerHTML = h; place.hidden = !h; }, tache = ouverte;
-    if (!id || !BM || !BM.disponible()) { mettre(''); return; }
-    B.releves(id).then(r => { const s = B.sorties().find(x => x.id === id); if (ouverte === tache && $('c-modele') === place) mettre(s && r ? BM.html(Object.assign({}, s, r), true) : ''); }, () => {});
+    const t = d.taches.find(x => x.id === ouverte); if (!t) return;
+    root.AnalyseSortie.blocs({ ecran: 'carnet', id: sortieDe(t, C.etat(t, d, fileVue())), apport: $('c-apport'), modele: $('c-modele'), ici: () => ouverte === t.id, refaire: apport });
   }
   async function afficherPhotos() {
     for (const img of document.querySelectorAll('img[data-ph]')) {

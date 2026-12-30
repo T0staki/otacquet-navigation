@@ -10,7 +10,7 @@
 
   let o = null, S = null, E = null, releves = null, bateaux = [], sorties = [], choix = null, edition = false, attendu = false, dessine = null;
   let lus = {}, lues = null;   // la dernière liste des sorties reçue est gardée : la fiche, la polaire réelle et l'apport d'une sortie s'affichent sans réseau ; lues : null pas encore, true reçue, false service injoignable
-  const apport = () => { if (root.CarnetEcran && root.CarnetEcran.apport) root.CarnetEcran.apport(); };
+  const apport = () => { if (root.CarnetEcran && root.CarnetEcran.apport) root.CarnetEcran.apport(); if (root.SortieEcran) root.SortieEcran.dessiner(); };
   const profil = () => lu('carnet-profil');   // { nom, bateau, envoye }
   // sans réseau au premier lancement : les bateaux connus des fiches
   const secours = () => { const F = root.OT_FLOTTE; return Object.keys(F.fiches.bateaux).map(id => ({ id, nom: F.fiches.bateaux[id].nom, modele: F.fiches.bateaux[id].modele, port: F.fiches.bateaux[id].port, simulateur: true })); };
@@ -21,15 +21,18 @@
     await S.ecrireProfil({ nom: p.nom, bateau: p.bateau });
     LS.set('carnet-profil', JSON.stringify(Object.assign(p, { envoye: true })));
   }
+  async function relire() {
+    sorties = await S.lireSorties(); lues = true; LS.set('carnet-sorties', JSON.stringify(sorties));
+    if (o.DB) o.DB.trierReleves(sorties.map(s => s.id)).catch(() => {});   // sortie effacée au service : ses relevés quittent ce téléphone
+    apport();
+  }
   async function synchro() {
     if (!S) return;
     await o.pret;
     let change = false;
     try {
       const b = await S.lireBateaux(); if (b.length) { bateaux = b; LS.set('carnet-bateaux', JSON.stringify(b)); change = true; }
-      sorties = await S.lireSorties(); lues = change = true; LS.set('carnet-sorties', JSON.stringify(sorties));
-      if (o.DB) o.DB.trierReleves(sorties.map(s => s.id)).catch(() => {});   // sortie effacée au service : ses relevés quittent ce téléphone
-      apport();
+      await relire(); change = true;
       await envoyerProfil();
       const distant = await S.lireProfil(), local = profil();
       if (distant) { if (!local || local.nom !== distant.nom || local.bateau !== distant.bateau) { const nouveauBateau = local && local.bateau !== distant.bateau; LS.set('carnet-profil', JSON.stringify({ nom: distant.nom, bateau: distant.bateau, envoye: true })); if (nouveauBateau) { location.reload(); return; } } }
@@ -117,5 +120,5 @@
   const nom = () => (profil() || {}).nom || null;
   const bateau = () => (profil() || {}).bateau || 'b31';
   const nomBateau = id => (bateaux.find(b => b.id === id) || {}).nom || id;
-  root.BateauEcran = { start, dessiner, oublier, nom, bateau, nomBateau, sorties: () => sorties, lues: () => lues, releves: id => releves(id) };
+  root.BateauEcran = { start, dessiner, oublier, nom, bateau, nomBateau, sorties: () => sorties, lues: () => lues, relire, releves: id => releves(id) };
 })(typeof self !== 'undefined' ? self : this);

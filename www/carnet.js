@@ -177,7 +177,7 @@
       if (!r.ok) throw new Error('lecture refusée (' + r.status + ')');
       return this.membre = await r.json();
     }
-    // analyse : l'analyse de Claude et les prochaines étapes, lues seulement par O'Tacquet (Bord n'a que le message court)
+    // analyse : l'analyse de Claude et les prochaines étapes de chaque tâche, dans le Carnet d'O'Tacquet seulement (celui de Bord n'a que le message court ; les analyses des sorties : lireAvis)
     async lire(analyse) {
       const get = async q => { const r = await this.appel('/rest/v1/' + q); if (!r.ok) throw new Error('lecture refusée (' + r.status + ')'); return r.json(); };
       const [taches, actions, verifications] = await Promise.all([
@@ -188,7 +188,9 @@
     }
     async lecture(q) { const r = await this.appel('/rest/v1/' + q); if (!r.ok) throw new Error('lecture refusée (' + r.status + ')'); return r.json(); }
     lireBateaux() { return this.lecture('bateaux?select=id,nom,modele,port,simulateur,ordre&order=ordre,cree_le'); }
-    lireSorties() { return this.lecture('sorties?select=id,bateau,nom,debut,ris,genois,hors_polaire&order=debut.desc'); }
+    lireSorties() { return this.lecture('sorties?select=id,appareil,bateau,nom,debut,ris,genois,hors_polaire&order=debut.desc'); }
+    // analyses de Claude liées à une sortie, et elles seules : la requête écarte les notes de bord et les autres tâches (O'Tacquet et Bord, Jérémie, 30/12/2026)
+    lireAvis() { return this.lecture('actions?select=sortie_id,verifications(verdict,message,pour_jeremie,prochaines,cree_le)&sortie_id=not.is.null&order=fait_le'); }
     releves(id) { return this.lecture('sorties?id=eq.' + encodeURIComponent(id) + '&select=ins_keys,ins').then(l => l[0] || null); }
     async lireProfil() { await this.jeton(); const l = await this.lecture('profils?uid=eq.' + encodeURIComponent(this.session.uid) + '&select=nom,bateau'); return l[0] || null; }
     async ecrireProfil(p) {

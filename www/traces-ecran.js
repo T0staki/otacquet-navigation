@@ -1,5 +1,5 @@
 /* Traces dans O'Tacquet et Bord : l'envoi au service privé, la réception des autres téléphones, et le choix des sorties à comparer.
-   O'Tacquet reçoit en plus toutes les sorties du bateau, même sans trace (demande de Jérémie, 28/12/2026) : lecture seulement. Bord garde les traces seules.
+   Les deux applis reçoivent aussi toutes les sorties du bateau, même sans trace : lecture seulement (demandes de Jérémie, O'Tacquet le 28/12/2026, Bord le 30/12/2026).
    Aucune position ne part sans un « oui » donné sur ce téléphone (accord.js, le même pour les relevés et le suivi), ni avant la validation du téléphone dans la console. Un téléphone n'efface
    jamais rien au service : c'est l'administrateur, depuis la console (décision de Jérémie, 28/12/2026). Un téléphone retiré perd les traces
    reçues des autres, jamais ses propres sorties. Site web : rien de tout cela (pas de service). */
@@ -30,18 +30,16 @@
   }
   const cle = x => x.appareil + ' ' + ms(x.start != null ? x.start : x.debut);
   async function recevoir() {
-    const bat = o.bateau(), b = encodeURIComponent(bat), du = o.bord ? '&bateau=eq.' + b : '&or=(bateau.eq.' + b + ',appareil.eq.' + encodeURIComponent(uid()) + ')';   // les siennes, quel que soit le bateau : pour savoir où ranger une ancienne sortie sans bateau noté
+    const bat = o.bateau(), b = encodeURIComponent(bat), du = '&or=(bateau.eq.' + b + ',appareil.eq.' + encodeURIComponent(uid()) + ')';   // les siennes, quel que soit le bateau : pour savoir où ranger une ancienne sortie sans bateau noté
     const traces = await S.lecture('traces?select=id,appareil,debut,fin,bateau,stats&order=debut.desc&limit=1000' + du);
-    const sorties = o.bord ? [] : await S.lecture('sorties?select=id,appareil,auteur,bateau,nom,debut,fin,distance_nm,duree_s,ris,genois&order=debut.desc&limit=1000' + du);
+    const sorties = await S.lecture('sorties?select=id,appareil,auteur,bateau,nom,debut,fin,distance_nm,duree_s,ris,genois&order=debut.desc&limit=1000' + du);
     const gardees = await o.DB.distantes(), ici = new Set((await o.DB.all()).map(t => ms(t.start))), aPrendre = x => x.bateau === bat && !ici.has(ms(x.debut)) && !sienne(x);
     const voulues = traces.filter(aPrendre), avecTrace = new Set(gardees.filter(g => voulues.some(x => 'd:' + x.id === g.id)).map(cle)), sans = sorties.filter(x => aPrendre(x) && !avecTrace.has(cle(x)));
     for (const g of gardees) if (!voulues.some(x => 'd:' + x.id === g.id) && !sans.some(x => 's:' + x.id === g.id)) await o.DB.oublier(g.id);
-    if (!o.bord) {
-      const bats = connus(); for (const x of traces.concat(sorties)) if (x.appareil === uid()) bats[ms(x.debut)] = x.bateau;   // complétée, jamais remplacée : une sortie effacée du service garde son bateau ici
-      noter('sorties-bateau', bats);
-      const sup = {}; for (const x of sorties.map(root.Traces.duCarnet).concat(traces.map(root.Traces.duService))) if (x.bateau === bat && x.appareil === uid() && supprimees().includes(ms(x.start)) && !ici.has(ms(x.start))) sup[ms(x.start)] = { start: x.start, end: x.end, distanceNM: x.stats.distanceNM, durationS: x.stats.durationS, movingS: x.stats.movingS };
-      noter('traces-supprimees-service', Object.values(sup));
-    }
+    const bats = connus(); for (const x of traces.concat(sorties)) if (x.appareil === uid()) bats[ms(x.debut)] = x.bateau;   // complétée, jamais remplacée : une sortie effacée du service garde son bateau ici
+    noter('sorties-bateau', bats);
+    const sup = {}; for (const x of sorties.map(root.Traces.duCarnet).concat(traces.map(root.Traces.duService))) if (x.bateau === bat && x.appareil === uid() && supprimees().includes(ms(x.start)) && !ici.has(ms(x.start))) sup[ms(x.start)] = { start: x.start, end: x.end, distanceNM: x.stats.distanceNM, durationS: x.stats.durationS, movingS: x.stats.movingS };
+    noter('traces-supprimees-service', Object.values(sup));
     // la liste d'abord, les traces ensuite : une sortie reste lisible pendant que la sienne arrive
     const nouvelles = sans.filter(x => !gardees.some(g => g.id === 's:' + x.id)); for (const x of nouvelles) await o.DB.garderDistante(root.Traces.duCarnet(x));
     if (nouvelles.length && o.change) o.change();
@@ -56,6 +54,7 @@
   // téléphone retiré dans la console (réponse claire du service, pas une absence de réseau) : les traces des autres, la liste des sorties et leurs relevés quittent ce téléphone ; ils reviennent s'il est de nouveau validé
   async function oublierRecues() {
     if (root.BateauEcran && root.BateauEcran.oublier) root.BateauEcran.oublier();
+    if (root.SortieEcran) root.SortieEcran.oublier();
     const l = await o.DB.distantes(); recu = 0;
     for (const g of l) await o.DB.oublier(g.id);
     noter('traces-supprimees-service', []);
@@ -88,7 +87,7 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') synchro(); });
     setInterval(synchro, 60000); synchro(true);
   }
-  /* Journal d'O'Tacquet : les sorties du téléphone et celles reçues, en une liste, la plus récente en premier. « bilan » : celles du bateau, au format de season().
+  /* Le Journal des deux applis : les sorties du téléphone et celles reçues, en une liste, la plus récente en premier. « bilan » : celles du bateau, au format de season().
      Une sortie du téléphone sans bateau noté prend celui du service, sinon celui du profil (comme à l'envoi). Celles faites sur un autre bateau sont à part, hors du bilan. */
   function duBateau(trips, distantes, bat) {
     const bats = connus(), moi = uid() || 'ici', recent = (x, y) => y.start - x.start;

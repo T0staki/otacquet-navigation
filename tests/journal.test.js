@@ -40,31 +40,31 @@ let faux = 0; const ok = (b, t) => { console.log((b ? 'ok    ' : 'FAUX  ') + t);
   h = await journal(DEC, quatre, [], [], null, {});
   ok(h.startsWith('<div class="card carte-log" id="log-carte">') && !/class="trip sel"|aria-pressed="true"/.test(h), 'à l’ouverture : la carte tout en haut, rien de choisi');
   const q = await journal(DEC, quatre, [], [], null, { sansReponse: true }); ok(q.startsWith('<div class="card carte-log" id="log-carte"></div><QUESTION>') && h.endsWith('<QUESTION>'), 'question de l’envoi sans réponse : juste sous la carte ; ensuite, en bas');
-  // Bord (Jérémie, 28/12/2026) : la même carte, avec ses traces et celles reçues ; la question avant elle ; la liste et le bilan restent les siens
-  const pere = (n, t, x) => so('d:' + n, t, 7, Object.assign({ sid: n, appareil: 'pere', auteur: 'Père (Bord)', pts: P }, x)), recues = [pere('x', Date.UTC(2026, 11, 22, 9)), pere('y', Date.UTC(2026, 2, 3, 9)), pere('z', Date.UTC(2026, 11, 23, 9), { bateau: 'swan' })];
-  const enBord = async (o, code) => { let r = null; const h = await journal(DEC, quatre, o.sansRecues ? [] : recues, [], code, Object.assign({ bord: true, surCarte: (l, note) => { r = { l, note }; } }, o)); return { h, carte: r && r.l.map(t => t.id).join(), note: r && r.note, place: o.place }; };
+  // Bord (Jérémie, 30/12/2026) : la même liste et le même bilan que dans O'Tacquet, tous téléphones réunis ; restent à lui la question avant la carte et la note sous la carte
+  const pere = (n, t, x) => so('d:' + n, t, 7, Object.assign({ sid: n, appareil: 'pere', auteur: 'Père (Bord)', pts: P }, x)), recues = [pere('x', Date.UTC(2026, 11, 22, 9)), pere('y', Date.UTC(2026, 2, 3, 9)), so('s:w', Date.UTC(2026, 11, 21, 9), 4, { sid: 'w', appareil: 'tiers', auteur: 'Tiers (Bord)' }), pere('z', Date.UTC(2026, 11, 23, 9), { bateau: 'swan' })];
+  const enBord = async (o, code) => { let r = null; const h = await journal(DEC, (o.trips || quatre), o.sansRecues ? [] : recues, o.sup || [], code, Object.assign({ bord: true, surCarte: (l, note) => { r = { l, note }; } }, o)); return { h, carte: r && r.l.map(t => t.id).join(), note: r && r.note, place: o.place }; };
   const toutId = x => [...x.matchAll(/ data-id="([^"]+)"/g)].map(m => m[1]).join(), CARTE = '<div class="card carte-log" id="log-carte"></div>';
   const essais = {
     'la question d’abord, la carte dessous': async c => (await enBord({ sansReponse: true }, c)).h.startsWith('<QUESTION>' + CARTE),
     'une fois répondu, la carte en haut, la question en bas': async c => { const b = await enBord({}, c); return b.h.startsWith(CARTE) && b.h.endsWith('<QUESTION>') && !/aria-pressed="true"/.test(b.h); },
-    'la carte reçoit ses traces et celles des autres, du bateau seulement': async c => (await enBord({ periode: '3mois' }, c)).carte === 'd:x,1,2,d:y,3,4',
-    'la période filtre ses sorties et les reçues': async c => toutId((await enBord({ periode: '3mois' }, c)).h) === '1,2,d:z,d:x',
-    'le bilan reste le sien, quelle que soit la période': async c => { const b = await enBord({ periode: '3mois' }, c); return /<b>25,0<\/b><span>milles/.test(b.h) && /<b>3<\/b><span>sorties/.test(b.h); },
-    'la ligne ouvre, la vignette choisit, reçues comprises ; hors de la carte, rien à choisir': async c => { const { h } = await enBord({}, c); return /<button class="trip-ouvrir" data-id="1">/.test(h) && /data-choisir="d:x"/.test(h) && /<button class="trip-ouvrir" data-id="d:x">/.test(h) && !/data-choisir="(2|d:z)"/.test(h) && /<button class="trip" data-id="d:z">/.test(h); },
-    'la moyenne reste sur ses lignes': async c => /moy\. 5,0 nds/.test((await enBord({}, c)).h),
+    'la carte reçoit ses traces et celles des autres, du bateau seulement': async c => (await enBord({ periode: '3mois' }, c)).carte === 'd:x,s:w,1,2,d:y,3,4',
+    'la période filtre ses sorties et les reçues': async c => toutId((await enBord({ periode: '3mois' }, c)).h) === 'd:x,s:w,1,2',
+    'liste, bilan, mois et sorties supprimées : mot pour mot ceux d’O’Tacquet, essai à quai et autre bateau compris': async c => { const o = { trips: quatre.concat(so(6, Date.UTC(2026, 11, 26, 9), 0), so(7, Date.UTC(2026, 11, 25, 9), 12, { bateau: 'swan' })), sup: [sup(Date.UTC(2026, 11, 24, 9), 8)] }, b = (await enBord(o, c)).h, t = await journal(DEC, o.trips, recues, o.sup, c, {}); return b === t && /<b>43,0<\/b><span>milles/.test(b) && /<b>6<\/b><span>sorties/.test(b) && /Sans 1 sortie supprimée/.test(b) && /Tes sorties sur swan/.test(b); },
+    'chaque ligne dit qui l’a enregistrée': async c => { const { h } = await enBord({}, c); return /· Père \(Bord\)<\/div>/.test(h) && /· Tiers \(Bord\)<\/div>/.test(h) && /· Essai<\/div>/.test(h) && !/moy\./.test(h); },
+    'la ligne ouvre, la vignette choisit, reçues comprises ; sans trace, rien à choisir': async c => { const { h } = await enBord({}, c); return /<button class="trip-ouvrir" data-id="1">/.test(h) && /data-choisir="d:x"/.test(h) && /<button class="trip-ouvrir" data-id="d:x">/.test(h) && !/data-choisir="(2|s:w)"/.test(h) && /<button class="trip" data-id="s:w">/.test(h); },
     'accès retiré, traces reçues parties : c’est dit': async c => /n’est pas validé par Jérémie : seules ses propres traces/.test((await enBord({ retire: true, sansRecues: true }, c)).note),
     'accès retiré, traces reçues encore là : on ne dit pas qu’elles sont parties': async c => { const n = (await enBord({ retire: true }, c)).note; return /n’est pas validé par Jérémie\.$/.test(n); },
     'sans réseau : c’est dit, et rien quand tout va bien': async c => /Sans réseau/.test((await enBord({ horsReseau: true }, c)).note) && (await enBord({}, c)).note === '',
-    'carte en panne : la liste et la question restent, et c’est dit': async c => { const place = {}, b = await enBord({ panne: true, sansReponse: true, place }, c).catch(() => ({ h: '' })); return /n’a pas pu s’afficher/.test(place.innerHTML || '') && b.h.startsWith('<QUESTION>') && toutId(b.h).startsWith('1,2,3,4'); }
+    'carte en panne : la liste et la question restent, et c’est dit': async c => { const place = {}, b = await enBord({ panne: true, sansReponse: true, place }, c).catch(() => ({ h: '' })); return /n’a pas pu s’afficher/.test(place.innerHTML || '') && b.h.startsWith('<QUESTION>') && toutId(b.h).startsWith('d:x,s:w,1,2'); }
   };
   const fautes = {
     'la question d’abord, la carte dessous': ['(BORD ? question + place : place + question)', '(place + question)'],
     'une fois répondu, la carte en haut, la question en bas': ['if (c) h += accord;', 'if (false) h += accord;'],
-    'la carte reçoit ses traces et celles des autres, du bateau seulement': ['TE.duBateau(trips, distantes, bat).bateau.map(x => x.t) : toutes', 'trips.concat(distantes) : toutes'],
-    'la période filtre ses sorties et les reçues': ['vues(distantes).map(', 'distantes.map('],
-    'le bilan reste le sien, quelle que soit la période': ['TE.duBateau(trips, BORD ? [] : distantes, bat)', 'TE.duBateau(trips, distantes, bat)'],
-    'la ligne ouvre, la vignette choisit, reçues comprises ; hors de la carte, rien à choisir': ['ligne(t, equipier(t), dessus(t))', 'ligne(t, equipier(t), true)'],
-    'la moyenne reste sur ses lignes': ['une = BORD || !TE.service()', 'une = !TE.service()'],
+    'la carte reçoit ses traces et celles des autres, du bateau seulement': ['const toutes = une ? trips : V.bateau.map(x => x.t)', 'const toutes = une ? trips : trips.concat(distantes)'],
+    'la période filtre ses sorties et les reçues': ['h += vues(toutes).map(', 'h += toutes.map('],
+    'liste, bilan, mois et sorties supprimées : mot pour mot ceux d’O’Tacquet, essai à quai et autre bateau compris': ['S = J.season(V.bateau.filter(del))', 'S = J.season(V.bateau.concat(BORD ? V.autres : []).filter(del))'],
+    'chaque ligne dit qui l’a enregistrée': ['une = !TE.service()', 'une = BORD || !TE.service()'],
+    'la ligne ouvre, la vignette choisit, reçues comprises ; sans trace, rien à choisir': ['surCarte && aTrace(t) ?', 'surCarte ?'],
     'accès retiré, traces reçues parties : c’est dit': ['.membre === false', '.membre === null'],
     'accès retiré, traces reçues encore là : on ne dit pas qu’elles sont parties': ['sorties.some(t => t.sid)', 'false'],
     'sans réseau : c’est dit, et rien quand tout va bien': ['navigator.onLine === false', 'navigator.onLine !== false'],

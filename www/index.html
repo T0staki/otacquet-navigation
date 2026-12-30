@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="polaire-reelle.css">
 <link rel="stylesheet" href="apport-polaire.css">
 <link rel="stylesheet" href="bateau-modele.css">
+<link rel="stylesheet" href="analyse-sortie.css">
 <link rel="stylesheet" href="traces.css">
 <style>
 /* Instrument de bord, lisible en plein soleil : fond gris d'écume, encre presque noire, un seul accent (orange de balisage). */
@@ -532,6 +533,8 @@ body.bord [data-act="plein"]{display:none!important}
 <script src="polaire-reelle-ecran.js"></script>
 <script src="apport-polaire.js"></script>
 <script src="bateau-modele.js"></script>
+<script src="analyse-sortie.js"></script>
+<script src="sortie-ecran.js"></script>
 <script src="bateau-ecran.js"></script>
 <script src="traces-ecran.js"></script>
 <script>
@@ -805,12 +808,12 @@ async function openLog() {
   tab('log');
   const trips = (await DB.all()).sort((x, y) => y.start - x.start), el = $('log');
   const TE = window.TracesEcran, distantes = (await DB.distantes()).sort((x, y) => y.start - x.start);
-  // O'Tacquet : toutes les sorties du bateau, tous téléphones réunis, et leur bilan. Bord : les siennes, tous bateaux, essais à quai compris, comme avant
+  // toutes les sorties du bateau, tous téléphones réunis, et leur bilan : la même liste dans O'Tacquet et dans Bord (Jérémie, 30/12/2026)
   const yr = new Date().getFullYear(), del = t => new Date(t.start).getFullYear() === yr, bat = window.BateauEcran.bateau();
-  const V = TE.duBateau(trips, BORD ? [] : distantes, bat), regle = BORD ? { min: 0 } : null, comptees = BORD ? V.bateau.concat(V.autres) : V.bateau, S = J.season(comptees.filter(del), regle);
-  const parMois = J.season(comptees, regle).months;   // les six derniers mois : en janvier, ceux de l'année d'avant aussi
+  const V = TE.duBateau(trips, distantes, bat), S = J.season(V.bateau.filter(del));
+  const parMois = J.season(V.bateau).months;   // les six derniers mois : en janvier, ceux de l'année d'avant aussi
   // une sortie supprimée d'ici mais encore au service compte dans la console, pas ici : le bilan le dit, sauf si un autre téléphone l'a aussi enregistrée
-  const manque = BORD ? 0 : V.supprimees.filter(del).filter(x => J.season(V.bateau.filter(del).concat(x)).trips > S.trips).length;
+  const manque = V.supprimees.filter(del).filter(x => J.season(V.bateau.filter(del).concat(x)).trips > S.trips).length;
   const months = []; const now = new Date(); for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push([d, parMois[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')] || 0]); }
   const mx = Math.max(1, ...months.map(m => m[1]));
   let h = `<div class="card"><div class="label">Saison ${yr}</div>
@@ -822,21 +825,18 @@ async function openLog() {
   // toucher la ligne ouvre la sortie (Jérémie, 28/12/2026) ; avec la carte d'ensemble, la vignette d'une sortie qui a une trace la choisit
   const ligne = (t, fin, surCarte) => surCarte && aTrace(t) ? `<div class="trip" data-ligne="${esc(t.id)}"><button class="trip-choix" data-choisir="${esc(t.id)}" aria-pressed="false" aria-label="Choisir sur la carte : ${esc(t.name)}">${thumb(t.pts, 56, 56)}<i><svg viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5l2.5 2.5 4.5-5.5"/></svg></i></button><button class="trip-ouvrir" data-id="${esc(t.id)}">${corps(t, fin)}</button></div>`
     : `<button class="trip" data-id="${esc(t.id)}">${thumb(t.pts, 56, 56)}${corps(t, fin)}</button>`;
-  const moyenne = t => `moy. ${fr(t.stats.avgKn || 0, 1)} nds`, une = BORD || !TE.service();   // sur le site et dans Bord, la liste ne tient que les sorties de ce téléphone : la moyenne, comme avant
+  const moyenne = t => `moy. ${fr(t.stats.avgKn || 0, 1)} nds`, une = !TE.service();   // sur le site, la liste ne tient que les sorties de ce téléphone : la moyenne, comme avant
   // la période choisie sur la carte filtre la liste, jamais le bilan de saison
   const toutes = une ? trips : V.bateau.map(x => x.t), CS = window.CarteSorties, vues = l => CS ? CS.filtrer(l, CS.periode(), Date.now()) : l;
-  // Bord : la liste et le bilan restent les siens, mais la carte réunit ses traces et celles reçues des autres téléphones du bateau (Jérémie, 28/12/2026)
-  const tracees = BORD ? TE.duBateau(trips, distantes, bat).bateau.map(x => x.t) : toutes, dessus = t => !!CS && tracees.includes(t);
   h += titre('Sorties');
-  if (toutes.length && !vues(toutes).length) h += `<div class="card empty">Aucune sortie ${BORD ? 'de ce téléphone ' : ''}sur cette période.</div>`;
+  if (toutes.length && !vues(toutes).length) h += `<div class="card empty">Aucune sortie sur cette période.</div>`;
   if (!toutes.length) h += `<div class="card empty">Aucune sortie enregistrée. Lance l'enregistrement depuis l'onglet « En mer » : la trace, les milles et les vitesses apparaîtront ici.</div>`;
-  if (une) h += vues(trips).map(t => ligne(t, moyenne(t), dessus(t))).join('');
+  if (une) h += vues(trips).map(t => ligne(t, moyenne(t), !!CS)).join('');
   else {
     h += vues(toutes).map(t => ligne(t, equipier(t), true)).join('');
     // ses propres sorties sur un autre bateau restent visibles, hors du bilan (28/12/2026)
     const autres = vues(V.autres); for (const id of new Set(autres.map(x => x.bateau))) h += titre('Tes sorties sur ' + esc(window.BateauEcran.nomBateau(id))) + autres.filter(x => x.bateau === id).map(x => ligne(x.t, equipier(x.t))).join('');
   }
-  if (BORD && vues(distantes).length) h += titre('Reçues des autres téléphones') + vues(distantes).map(t => ligne(t, equipier(t), dessus(t))).join('');
   let question = '';
   if (TE.service()) {
     const c = window.Accord.choix(), CE = window.CarnetEcran, attente = new Set(trips.filter(TE.aEnvoyer).map(t => t.id).concat(CE.sortiesEnFile()));
@@ -845,7 +845,7 @@ async function openLog() {
     if (c) h += accord; else question = accord;   // pas encore répondu : en tête ; ensuite, en bas
   } else $('log-sub').textContent = 'Traces gardées sur ce téléphone';
   // la carte, toujours tout en haut (Jérémie, 28/12/2026) ; dans Bord, la question de l'envoi passe avant elle tant qu'elle n'a pas de réponse
-  const place = CS && tracees.length ? '<div class="card carte-log" id="log-carte"></div>' : '';
+  const place = CS && toutes.length ? '<div class="card carte-log" id="log-carte"></div>' : '';
   h = (BORD ? question + place : place + question) + h;
   el.innerHTML = h;
   el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => openTrip(cleSortie(b.dataset.id)));
@@ -853,7 +853,7 @@ async function openLog() {
   el.querySelectorAll('[data-accord]').forEach(b => b.onclick = () => repondre(b.dataset.accord));
   el.querySelectorAll('[data-donnees]').forEach(b => b.onclick = () => ouvrirDonnees('log'));
   // en dernier, et à part : une carte en panne ne prive ni de la liste, ni de la question, ni de l'enregistrement
-  try { placerEnsemble(place ? tracees : null, BORD ? noteCarte(tracees) : ''); }
+  try { placerEnsemble(place ? toutes : null, BORD ? noteCarte(toutes) : ''); }
   catch (e) { oublierCarte(); if ($('log-carte')) $('log-carte').innerHTML = '<p class="note" style="margin:0">La carte n’a pas pu s’afficher. Tes sorties sont dans la liste.</p>'; }
 }
 /* Carte d'ensemble en haut du Journal (carte-sorties.js) : gardée d'un dessin du Journal à l'autre, avec son cadrage et sa sélection */
@@ -939,11 +939,13 @@ async function openTrip(id) {
     <div class="cell"><span>Départ</span><b>${hm(t.start)}</b></div>
    </div>
    ${t.gaps && t.gaps.length ? `<p class="warn">${t.gaps.length} interruption(s) de la trace, écran verrouillé.</p>` : ''}
+   ${window.SortieEcran.place()}
    <div class="btns"><button class="btn" id="b-gpx" ${aTrace(t) ? '' : 'disabled'}>Exporter en GPX</button><button class="btn" id="b-csv" ${t.ins && t.ins.length ? '' : 'disabled'}>Instruments (CSV)</button></div>
    ${t.sid && !aTrace(t) ? '<p class="note">Pas de trace reçue pour cette sortie : la carte apparaîtra ici si elle arrive.</p>' : ''}
    ${t.sid ? `<p class="note">Enregistrée par ${esc(t.auteur)}. ${aTrace(t) ? 'Seul Jérémie peut effacer sa trace, depuis la console ; ses relevés du B&amp;G, s’il y en a, restent au service.' : 'Pour la faire effacer, demande à Jérémie.'}</p>` : '<div class="btns"><button class="btn" id="b-del" style="grid-column:1/-1">Supprimer</button></div>'}
    <div id="del-confirm" hidden class="card"><p style="margin:0 0 8px">Supprimer définitivement cette sortie de ce téléphone ?${window.TracesEcran.envoyee(t.id) || etatRel === 'envoyee' ? ' Ce qui est déjà parti reste dans le service privé, et ce téléphone peut en garder les relevés pour la polaire : seul Jérémie peut l’effacer.' : ''}${window.Accord.donne() && window.TracesEcran.service() && (etatRel === 'attente' || etatRel === 'sautee' || window.TracesEcran.aEnvoyer(t)) ? ' Ce qui n’est pas encore parti ne partira plus.' : ''}</p><div class="btns"><button class="btn" id="b-del-no">Garder</button><button class="btn main" id="b-del-yes">Supprimer</button></div></div>
    ${t.sid ? '' : `<p class="dbg">${s.points} points gardés sur ${s.raw || '?'} reçus du GPS · ${s.rejected} écartés (imprécis ou sauts)</p>`}`;
+  window.SortieEcran.montrer(t);
   const base = nomFichier(t.name);
   const save = (nom, contenu, type) => {
     if (NATIVE) return Bord.share({ nom, contenu }).catch(() => {});
@@ -1128,9 +1130,10 @@ bordEnvoi();
   document.addEventListener('contextmenu', e => { if (e.target.closest('[data-leg], .cell')) e.preventDefault(); });
 })();
 /* ---------- Carnet de bord : seulement dans l'appli (adresse du service écrite à la compilation, jamais sur le site public) ---------- */
-if (window.CarnetEcran && window.CarnetEcran.start({ config: window.OT_CARNET, secret: NATIVE ? { lire: () => Bord.secretLire({ cle: 'carnet-session' }).then(r => r.valeur), ecrire: valeur => Bord.secretEcrire({ cle: 'carnet-session', valeur }) } : null, bord: BORD, natif: NATIVE && !BORD ? Bord : null, dictee: NATIVE ? Bord : null, surEnvoi: () => bordEnvoi(), sortie: id => DB.get(id), bg: () => mesuresBord(), tab, visible: () => $('v-car').classList.contains('on') })) { $('t-car').hidden = false; bordEnvoi();
+if (window.CarnetEcran && window.CarnetEcran.start({ config: window.OT_CARNET, secret: NATIVE ? { lire: () => Bord.secretLire({ cle: 'carnet-session' }).then(r => r.valeur), ecrire: valeur => Bord.secretEcrire({ cle: 'carnet-session', valeur }) } : null, bord: BORD, natif: NATIVE && !BORD ? Bord : null, dictee: NATIVE ? Bord : null, surEnvoi: () => { bordEnvoi(); window.SortieEcran.synchro(); }, sortie: id => DB.get(id), bg: () => mesuresBord(), tab, visible: () => $('v-car').classList.contains('on') })) { $('t-car').hidden = false; bordEnvoi();
   $('rec-notebtn').hidden = false; $('rec-notebtn').onclick = () => window.CarnetEcran.ouvrirNote();
   if (window.BateauEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), config: window.OT_CARNET, bord: BORD, tab, DB })) $('t-bat').hidden = false;
+  window.SortieEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret() });
   window.TracesEcran.start({ service: window.CarnetEcran.service(), pret: window.CarnetEcran.pret(), DB, bord: BORD, bateau: () => window.BateauEcran.bateau() || 'b31', change: () => { if ($('v-log').classList.contains('on')) openLog(); } }); }
 window.__app = { DB, onPos: p => onPos(p), state: () => rec.state, stats: () => tr && tr.stats() };
 </script>

@@ -5,7 +5,7 @@ Navigation et journal de bord pour O'Tacquet (Bavaria 31 Cruiser), pensés pour 
 - **Trace** : enregistrement de la trace GPS, carte littorale SHOM/IGN (OpenStreetMap hors de sa couverture), distance en milles, durée, vitesse, moyenne, pointe sur 30 s, route fond.
 - **Journal** : sorties enregistrées sur le téléphone, cumul de la saison, export GPX. Chaque sortie se rouvre sur la carte, colorée selon la vitesse, avec les mesures à l'instant touché ; on en compare jusqu'à quatre. La carte de toutes les sorties s'ouvre sur une carte simple livrée avec l'appli, de Bréhat à Chausey et Guernesey ; la carte littorale prend le relais en zoomant. Pour revoir ses sorties, pas pour naviguer.
 - **Carte de toutes les traces** : en tête du Journal, toutes les traces en gris, celles qu'on choisit en bleu, sur quatre périodes au choix. Toucher une ligne de la liste ouvre la sortie ; toucher la trace ou la vignette la choisit.
-- **Sorties du bateau** (O'Tacquet) : le Journal réunit les sorties de tous les téléphones du bateau, avec ou sans trace, et un seul bilan de saison.
+- **Sorties du bateau** (applis iPhone) : le Journal réunit les sorties de tous les téléphones du bateau, avec ou sans trace, et un seul bilan de saison. Chaque sortie dit ce qu'elle apporte à la polaire du bateau, avec l'analyse de Claude.
 
 ## Tes données
 
